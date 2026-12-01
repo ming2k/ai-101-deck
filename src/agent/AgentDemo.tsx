@@ -35,7 +35,7 @@ type LogEntry =
   | { kind: "error"; text: string };
 
 const MAX_ROUNDS = 6;
-const newSession = () => `ai101-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const newSession = () => `ai-101-deck-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MUSIC = "/music/nobody-knows.mp3";
 

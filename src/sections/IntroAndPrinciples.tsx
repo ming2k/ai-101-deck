@@ -339,7 +339,7 @@ const MODEL_VENDORS: VendorItem[] = [
     specialized: "核心标签：200 万字级超长文档精读、财报研报分析与 Coding Agent",
   },
   {
-    company: "智谱 GLM · MiniMax · xAI",
+    company: "智谱 · MiniMax · xAI",
     region: "中外特色主力 · 工程 / 语音 / 实时流",
     companyLogo: "/logos/zhipu-color.svg",
     modelLogo: "/logos/minimax-color.svg",

@@ -26,7 +26,7 @@ function fromHash(slides: SlideDef[]): Position {
 }
 
 // Keeps the audience window and the presenter window on the same slide.
-const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("ai101-deck") : null;
+const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("ai-101-deck") : null;
 
 export function useDeckNav(slides: SlideDef[]) {
   const [pos, setPos] = useState<Position>(() => fromHash(slides));

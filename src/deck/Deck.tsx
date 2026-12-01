@@ -53,7 +53,7 @@ export function Deck({ slides, sections }: Props) {
       case "g": case "G": setOverview((o) => !o); return true;
       case "Escape": setOverview(false); return false;
       case "p": case "P":
-        window.open(`${location.pathname}?presenter${location.hash}`, "ai101-presenter", "width=1400,height=860");
+        window.open(`${location.pathname}?presenter${location.hash}`, "ai-101-deck-presenter", "width=1400,height=860");
         return true;
     }
     return false;

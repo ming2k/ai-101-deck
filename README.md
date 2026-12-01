@@ -6,7 +6,17 @@ React + Motion 幻灯片，一场 45 分钟的 AI 入门讲座，中文文案。
 npm install
 npm run dev                        # 排练
 npm run build && npm run preview   # 正式演讲（字体已打包，离线可用）
+npm run pdf                        # 导出 PDF
 ```
+
+## 导出 PDF
+
+`npm run pdf` 会先构建，再用本机 Chrome 无头打印 `?print` 视图，输出 `dist/ai-101-deck.pdf`（每页 1920×1080，共 29 页）。
+
+- 用的是本机已安装的 Chrome，不额外下载浏览器；找不到时用 `CHROME_PATH=/path/to/chrome npm run pdf`。
+- 复用已有构建：`npm run pdf -- --no-build`。
+- 自定义输出位置：`npm run pdf -- --out=~/Desktop/ai.pdf`。
+- 也可以手动打开 `http://localhost:5173/?print`，点「打印 / 存为 PDF」，打印时选「无边距、背景图形」。
 
 ## 字体
 

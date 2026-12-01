@@ -1,4 +1,4 @@
-const KEY = "ai101-theme";
+const KEY = "ai-101-deck-theme";
 
 export function initTheme() {
   try {

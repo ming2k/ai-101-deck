@@ -38,8 +38,8 @@ function agentProxy(env: Record<string, string>): Plugin {
         headers: {
           Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
-          "User-Agent": "ai-present-101-demo/1.0",
-          "x-opencode-session": String(session || "ai101-demo"),
+          "User-Agent": "ai-101-deck-demo/1.0",
+          "x-opencode-session": String(session || "ai-101-deck-demo"),
         },
         body: JSON.stringify({ model, messages, ...(tools?.length ? { tools } : {}), max_tokens: 4096 }),
         signal: AbortSignal.timeout(90_000),

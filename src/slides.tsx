@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
 import type { Section, SlideDef } from "./deck/types";
+import { SlideView } from "./deck/SlideView";
 import { Title } from "./layouts";
 import { AgentDemo } from "./agent/AgentDemo";
 import { AgentIntro, AgentRecipe } from "./agent/AgentSlides";
@@ -36,13 +39,14 @@ import {
 } from "./sections/PromptTheoryAndOutput";
 
 /*
- * 《AI 其实很简单》v3 — 45 分钟，28 页。
+ * 《AI 其实很简单》v3 — 45 分钟，29 页。
  * 从 8 个真实问题出发：
  * AI 是什么 → 模型是什么 → 为什么能工作 → 为什么胡说(Scaling Law / 评测)
  * → Harness 演进 & 关键技术 → 做一个 Agent(4页含现场演示)
  * → 选产品 & 怎么判断模型能力(跑分 / Elo / TTFT / TPS / 缓存)
  * → 提示词原理(罗马：目的 / 引导 / 限制) & 行业黑话 & 常用原则
- * → 输出表现力(Plain/MD/HTML) → 如何应对 AI(复合型人才) → 自由交流(分享 + 提问)
+ * → 输出表现力(Plain/MD/HTML) → 如何应对 AI(复合型人才) → 自由交流
+ * → 省钱清单 + 参考链接(最后一页：套餐 / 骨折价 / skills 仓库 / 本源码 & 评测榜)
  */
 export const sections: Section[] = [
   { id: "open", title: "开场", minutes: 3 },
@@ -295,7 +299,7 @@ export const slides: SlideDef[] = [
     content: <OutputFormatSlide />,
   },
 
-  // ── 收尾 · 应对与自由交流（2 页 · 4 分钟）────────────────
+  // ── 收尾 · 应对与自由交流（3 页 · 4 分钟）────────────────
   {
     id: "cope-with-ai", section: "close", steps: 3,
     notes:
@@ -308,7 +312,8 @@ export const slides: SlideDef[] = [
     notes:
       "最后留一段自由时间，不做成正式的 Q&A。\n" +
       "可以请现场分享自己的用法、踩过的坑、好用的提示词或工作流，也可以随时提问。\n" +
-      "不急着填满，留一点安静的余地；需要复盘时随时按 G 回到任意一页。",
+      "不急着填满，留一点安静的余地；需要复盘时随时按 G 回到任意一页。\n" +
+      "讲完或有人问「怎么买」时，再翻到最后一页：省钱清单，留给大家拍照。",
     content: (
       <Title
         kicker="自由时间 · OPEN FLOOR"
@@ -317,4 +322,460 @@ export const slides: SlideDef[] = [
       />
     ),
   },
+  {
+    id: "buy-cheaper", section: "close",
+    notes:
+      "最后一页：不急着关投影，这一页留在屏幕上让大家拍照。\n" +
+      "三条省钱路线：① OpenCode / CommandCode 这类 coding agent 套餐，价格比官方订阅低，一个入口能切多颗模型，背后多是中转站，按量付费、人民币结算；② Gemini 新用户 / 学生价常常打到一两折，先用免费额度试，注意优惠多在首期；③ github.com/anthropics/skills，官方技能包，SKILL.md 就是「按需加载的操作手册」。\n" +
+      "底部是参考链接，请现场拍下来：本场讲稿源码 github.com/ming2k/ai-101-deck；两个评测入口 arena.ai/leaderboard 和 artificialanalysis.ai；官方技能包 github.com/anthropics/skills。\n" +
+      "一句提醒：中转站先小额试，敏感的聊天记录别传给第三方；价格每周都在变，下单前自己核一次。",
+    content: <BuyingGuideSlide />,
+  },
 ];
+
+/* ── Last page: where to buy the same intelligence for less ──
+   Prices move every week, so this page gives direction, not numbers.
+   Its rules are namespaced under .deals-* / .deal-* and ship with the
+   markup, so the page travels as one unit. */
+
+type Deal = {
+  num: string;
+  tag: string;
+  tone: "plan" | "discount" | "repo";
+  title: string;
+  en: string;
+  lead: string;
+  rows: { label: string; text: string; mono?: boolean }[];
+  warn: string;
+};
+
+const DEALS: Deal[] = [
+  {
+    num: "01",
+    tag: "更便宜的套餐",
+    tone: "plan",
+    title: "OpenCode / CommandCode",
+    en: "CODING AGENT PLANS",
+    lead: "不走官方月费，换一个入口，多颗模型随便切",
+    rows: [
+      { label: "价格", text: "月费普遍低于官方订阅，还常送额度" },
+      { label: "多模型", text: "一个入口切 Claude、GPT、Gemini，随时换" },
+      { label: "中转站", text: "按量付费、人民币结算，不用外币卡" },
+    ],
+    warn: "中转站先小额试；聊天要过第三方，敏感资料别传。",
+  },
+  {
+    num: "02",
+    tag: "新用户骨折价",
+    tone: "discount",
+    title: "Gemini",
+    en: "NEW USER PRICING",
+    lead: "新号首期经常打到一两折，先试再决定",
+    rows: [
+      { label: "试用", text: "先蹭免费额度，觉得值再付费" },
+      { label: "折扣", text: "新用户 / 学生价常年有，先查资格" },
+      { label: "续费", text: "优惠多在首期，第二期回到原价" },
+    ],
+    warn: "用常用账号开，别把重要资料押在一次性小号上。",
+  },
+  {
+    num: "03",
+    tag: "带走这个仓库",
+    tone: "repo",
+    title: "anthropics/skills",
+    en: "OFFICIAL SKILLS",
+    lead: "官方技能包：别人写好的说明书，拿来就能用",
+    rows: [
+      { label: "仓库", text: "github.com/anthropics/skills", mono: true },
+      { label: "内容", text: "一个技能一个文件夹：SKILL.md + 脚本" },
+      { label: "用法", text: "放进 Agent 的技能目录，用到才加载" },
+    ],
+    warn: "装之前读一遍：技能就是能让 AI 动你文件的说明书。",
+  },
+];
+
+/* Useful addresses to photograph on the way out: the deck's own source,
+   the two leaderboards cited earlier, and the official skills repo. */
+const REF_LINKS: { label: string; text: string }[] = [
+  { label: "本场源码", text: "github.com/ming2k/ai-101-deck" },
+  { label: "AI 擂台榜", text: "arena.ai/leaderboard" },
+  { label: "模型复测", text: "artificialanalysis.ai" },
+  { label: "官方技能包", text: "github.com/anthropics/skills" },
+];
+
+const DEAL_STYLES = `
+.layout-deals { padding: var(--page-top-dense) var(--page-x-dense) var(--page-bottom-dense); justify-content: flex-start; }
+.deals-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 48px;
+  margin-bottom: 22px;
+}
+.deals-head .kicker { margin-bottom: 10px; }
+.deals-head h2 { font-size: var(--type-title); margin: 0; }
+.deals-lede {
+  max-width: 640px;
+  padding-bottom: 6px;
+  font-size: var(--type-body-sm);
+  line-height: var(--lh-body);
+  color: var(--muted);
+  text-align: right;
+}
+.deals-lede strong { color: var(--ink); font-weight: 600; }
+
+.deals-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.deal-card {
+  display: flex;
+  flex-direction: column;
+  padding: 26px 30px 24px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--accent);
+  border-radius: var(--radius-md);
+}
+.deal-card.is-discount { border-top-color: var(--warn); }
+.deal-card.is-repo { border-top-color: var(--ink); }
+
+.deal-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.deal-num {
+  font-family: var(--serif);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: var(--lh-none);
+  color: var(--accent);
+}
+.deal-card.is-discount .deal-num { color: var(--warn); }
+.deal-card.is-repo .deal-num { color: var(--ink); }
+.deal-tag {
+  padding: 4px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  font-size: var(--type-micro);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.deal-card h3 {
+  margin-top: 14px;
+  font-family: var(--serif);
+  font-size: var(--type-heading-sm);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+.deal-en {
+  margin-top: 6px;
+  font-size: var(--type-micro);
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  color: var(--faint);
+}
+.deal-lead {
+  margin-top: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--serif);
+  font-size: var(--type-body-sm);
+  line-height: var(--lh-snug);
+  color: var(--ink);
+}
+
+.deal-rows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px 0;
+}
+.deal-row { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: baseline; }
+.deal-row dt {
+  font-size: var(--type-micro);
+  font-weight: 600;
+  letter-spacing: var(--tracking-wide);
+  color: var(--accent);
+}
+.deal-card.is-discount .deal-row dt { color: var(--warn); }
+.deal-card.is-repo .deal-row dt { color: var(--ink); }
+.deal-row dd { font-size: var(--type-caption); line-height: var(--lh-snug); color: var(--muted); }
+.deal-row dd code { font-family: var(--mono); font-size: var(--type-micro); color: var(--ink); }
+
+.deal-warn {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-size: var(--type-micro);
+  line-height: var(--lh-snug);
+  color: var(--warn);
+}
+.deal-card.is-repo .deal-warn { color: var(--muted); }
+
+/* Bottom strip: the links people actually want to carry home. */
+.deals-links {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto repeat(4, 1fr);
+  align-items: center;
+  gap: 18px;
+  margin-top: 18px;
+  padding: 14px 24px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.deals-links-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 22px;
+  border-right: 1px solid var(--rule);
+}
+.deals-links-label b { font-family: var(--serif); font-size: var(--type-body-sm); font-weight: 600; }
+.deals-links-label span { font-size: var(--type-label); color: var(--faint); }
+.deals-link { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.deals-link-label {
+  font-size: var(--type-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-wide);
+  color: var(--accent);
+}
+.deals-link-text {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 18px;
+  line-height: var(--lh-snug);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+`;
+
+function BuyingGuideSlide() {
+  return (
+    <div className="layout layout-deals">
+      <style>{DEAL_STYLES}</style>
+
+      <header className="deals-head">
+        <div>
+          <p className="kicker accent">最后一页 · 省钱清单</p>
+          <h2>同样的模型，怎么买更便宜</h2>
+        </div>
+        <p className="deals-lede">
+          价格和活动一直在变——这一页只给方向：<strong>先小额试，重要的活走官方通道</strong>，下单前自己再核一次。
+        </p>
+      </header>
+
+      <div className="deals-grid">
+        {DEALS.map((deal) => (
+          <article key={deal.num} className={`deal-card is-${deal.tone}`}>
+            <div className="deal-top">
+              <span className="deal-num tabular">{deal.num}</span>
+              <span className="deal-tag">{deal.tag}</span>
+            </div>
+
+            <h3>{deal.title}</h3>
+            <span className="deal-en">{deal.en}</span>
+            <p className="deal-lead">{deal.lead}</p>
+
+            <dl className="deal-rows">
+              {deal.rows.map((row) => (
+                <div key={row.label} className="deal-row">
+                  <dt>{row.label}</dt>
+                  <dd>{row.mono ? <code>{row.text}</code> : row.text}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <p className="deal-warn">{deal.warn}</p>
+          </article>
+        ))}
+      </div>
+
+      <div className="deals-links">
+        <div className="deals-links-label">
+          <b>参考链接</b>
+          <span>拍照带走</span>
+        </div>
+        {REF_LINKS.map((link) => (
+          <div key={link.text} className="deals-link">
+            <span className="deals-link-label">{link.label}</span>
+            <code className="deals-link-text">{link.text}</code>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ── Print / PDF (`?print`) ─────────────────────────────────
+   Every slide once, one per 1920×1080 page: the browser's "Save as PDF"
+   then yields the whole deck in order, with no per-slide clicking.
+   It mounts its own root, so the live deck shell stays untouched. */
+
+const PRINT_STYLES = `
+@page { size: 1920px 1080px; margin: 0; }
+
+html[data-print][data-theme] {
+  --paper: #f5f3ee;
+  --surface: #ebe8e1;
+  --ink: #1e1d1b;
+  --muted: #67635b;
+  --faint: #a29d93;
+  --rule: #d9d4c9;
+  --accent: #4a6653;
+  --warn: #9a6a2f;
+  color-scheme: light;
+}
+html[data-print], html[data-print] body {
+  height: auto;
+  overflow: auto;
+  background: var(--surface);
+}
+html[data-print] #root { display: none !important; }
+
+.print-deck { padding: 24px; }
+.print-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 0 auto 24px;
+  padding: 10px 12px 10px 22px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 20px;
+  box-shadow: 0 8px 24px rgba(30, 29, 27, 0.18);
+}
+.print-bar b { font-weight: 600; }
+.print-bar span { color: color-mix(in srgb, var(--paper) 72%, transparent); }
+.print-bar button {
+  padding: 9px 20px;
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+}
+.print-bar button:disabled { opacity: 0.5; cursor: default; }
+
+/* max-content + auto margins: a 1920px page still scrolls from its left edge
+   on a smaller screen, instead of being clipped by a centred flex parent. */
+.print-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: max-content;
+  margin: 0 auto;
+}
+.print-page {
+  flex: none;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 10px 30px rgba(30, 29, 27, 0.12);
+}
+.print-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+}
+.print-stage .slide { position: absolute; inset: 0; }
+
+@media print {
+  html[data-print] body { overflow: visible; background: var(--paper); }
+  .print-deck { padding: 0; }
+  .print-sheet { display: block; width: auto; margin: 0; }
+  .print-bar { display: none; }
+  .print-page {
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+    page-break-after: always;
+  }
+  .print-page:last-child { break-after: auto; page-break-after: auto; }
+  * { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+`;
+
+function PrintDeck() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const sleep = new Promise((resolve) => setTimeout(resolve, 900));
+    const images = Array.from(document.images).map((img) =>
+      img.complete
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            img.addEventListener("load", resolve, { once: true });
+            img.addEventListener("error", resolve, { once: true });
+          }),
+    );
+    void Promise.all([document.fonts.ready, sleep, ...images]).then(() => {
+      if (alive) setReady(true);
+    });
+    return () => { alive = false; };
+  }, []);
+
+  return (
+    <div className="print-deck">
+      <div className="print-bar">
+        <b>{slides.length} 页</b>
+        <span>每页一张 1920×1080 · 打印时选「无边距、背景图形」</span>
+        <button onClick={() => window.print()} disabled={!ready}>
+          {ready ? "打印 / 存为 PDF" : "字体加载中…"}
+        </button>
+      </div>
+
+      <div className="print-sheet">
+        {slides.map((slide, i) => (
+          <section className="print-page" key={slide.id}>
+            <div className="print-stage">
+              <SlideView
+                slide={slide}
+                step={Infinity}
+                index={i}
+                total={slides.length}
+                section={sections.find((s) => s.id === slide.section)}
+              />
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function startPrintMode() {
+  document.documentElement.dataset.print = "true";
+
+  const style = document.createElement("style");
+  style.id = "print-styles";
+  style.textContent = PRINT_STYLES;
+  document.head.appendChild(style);
+
+  const host = document.createElement("div");
+  host.id = "print-deck";
+  document.body.appendChild(host);
+  createRoot(host).render(<PrintDeck />);
+}
+
+if (new URLSearchParams(location.search).has("print") && !document.getElementById("print-deck")) {
+  startPrintMode();
+}

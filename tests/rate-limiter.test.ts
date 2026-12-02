@@ -14,7 +14,15 @@ describe("per-client ceiling", () => {
     const limiter = createRateLimiter();
     const limits = { perClient: 3, global: 0 };
     expect([1, 2, 3].map(() => limiter.admit("a", limits, T0).ok)).toEqual([true, true, true]);
-    expect(limiter.admit("a", limits, T0)).toEqual({ ok: false, scope: "client" });
+
+    const refused = limiter.admit("a", limits, T0);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.scope).toBe("client");
+      // The refusal states when the oldest hit leaves the window, not a fixed guess.
+      expect(refused.retryAfterSeconds).toBe(60);
+      expect(refused.remaining).toBe(0);
+    }
   });
 
   it("keeps clients independent", () => {
@@ -107,12 +115,34 @@ describe("memory safety", () => {
     expect(limiter.admit("198.51.100.0", { perClient: 1, global: 0 }, later).ok).toBe(false);
   });
 
-  it("keeps live buckets through an eviction sweep", () => {
+  it("evicts the least-recently-seen client first, in bounded time", () => {
     const limiter = createRateLimiter({ maxBuckets: 2 });
-    limiter.admit("hot", { perClient: 2, global: 0 }, T0);
-    for (let i = 0; i < 10; i += 1) limiter.admit(`cold-${i}`, { perClient: 2, global: 0 }, T0 + i);
-    // "hot" was admitted one ms before the sweep and is still inside the window.
-    expect(limiter.admit("hot", { perClient: 2, global: 0 }, T0 + 10).ok).toBe(true);
-    expect(limiter.admit("hot", { perClient: 2, global: 0 }, T0 + 10).ok).toBe(false);
+    const limits = { perClient: 1, global: 0 };
+    expect(limiter.admit("hot", limits, T0).ok).toBe(true);
+    limiter.admit("cold-0", limits, T0 + 1);
+    limiter.admit("cold-1", limits, T0 + 2);
+
+    // "hot" is the oldest entry, so bounded memory dropped it — including its spent quota.
+    // That is the documented cost of a bounded map: a client with a large address pool can
+    // reset its own per-client budget. The global ceiling is what still bounds total spend.
+    expect(limiter.admit("hot", limits, T0 + 3).ok).toBe(true);
+    // ...and it is enforced again immediately afterwards.
+    expect(limiter.admit("hot", limits, T0 + 4).ok).toBe(false);
+  });
+
+  it("stays fast under an address spray instead of degrading quadratically", () => {
+    // Regression guard for a full-map sweep on every admit: with a live-bucket flood that was
+    // O(n) per request and O(n^2) overall — a denial of service disguised as a safety cap.
+    const limiter = createRateLimiter({ maxBuckets: 100 });
+    const limits = { perClient: 1, global: 0 };
+    const run = (from: number, to: number) => {
+      const started = performance.now();
+      for (let i = from; i < to; i += 1) limiter.admit(`198.51.100.${i}`, limits, T0);
+      return performance.now() - started;
+    };
+    const first = run(0, 2_000);
+    const second = run(2_000, 4_000);
+    // Linear work doubles; a quadratic sweep would make the second batch several times slower.
+    expect(second).toBeLessThan(Math.max(first * 4, 50));
   });
 });

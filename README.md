@@ -130,6 +130,8 @@ Copy `.env.example` to `.env.local` (git-ignored). Everything except the build-t
 | `OPENCODE_MODEL` | No | `deepseek-v4.1-flash` | Model name forwarded upstream; callers cannot override it |
 | `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per client per minute — fairness; `0` disables it; the dev server always runs unlimited |
 | `AGENT_GLOBAL_LIMIT_PER_MIN` | No | `60` | Whole-demo per minute — this is the one that bounds the bill; `0` disables it |
+
+Both ceilings are advertised on every response (`X-RateLimit-Limit` / `-Remaining` / `-Reset`), and a `429` carries a computed `Retry-After` rather than a fixed 60.
 | `VITE_BASE` | No | `BASE_PATH` from `site.config.mjs` (`/ai-101-deck/`) | Mount the same build somewhere else |
 
 `.env.local` is read once at startup: restart `npm run dev` / `npm run preview` after editing it.

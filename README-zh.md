@@ -130,6 +130,8 @@ slide id 是唯一的寻址方式：各场景页数不同，所以不提供数�
 | `OPENCODE_MODEL` | 否 | `deepseek-v4.1-flash` | 转发给上游的模型名 |
 | `AGENT_RATE_LIMIT_PER_MIN` | 否 | `20` | 每客户端每分钟请求数，管公平；`0` 表示关闭；dev server 始终不限流 |
 | `AGENT_GLOBAL_LIMIT_PER_MIN` | 否 | `60` | 整场演示每分钟请求数，管账单；`0` 表示关闭 |
+
+两道上限都会通过响应头公开（`X-RateLimit-Limit` / `-Remaining` / `-Reset`），`429` 带的是按窗口算出的 `Retry-After`，不是固定 60。
 | `VITE_BASE` | 否 | `site.config.mjs` 的 `BASE_PATH`（`/ai-101-deck/`） | 把同一份构建挂到别处时使用 |
 
 `.env.local` 只在服务启动时读取一次：修改后需重启 `npm run dev` / `npm run preview`。

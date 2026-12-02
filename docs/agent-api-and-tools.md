@@ -82,12 +82,33 @@ Every environment enforces the same numbers (constants at the top of `server/age
 | Upstream response body | 1 000 000 bytes, aborted mid-stream | `502` |
 | Upstream timeout (connect **and** body) | 45 s | `504` |
 | Methods | `GET`, `POST` | `405` + `Allow: GET, POST` |
-| Rate limit, per client | `AGENT_RATE_LIMIT_PER_MIN` (default 20) | `429` + `Retry-After: 60` |
-| Rate limit, whole demo | `AGENT_GLOBAL_LIMIT_PER_MIN` (default 60) | `429` + `Retry-After: 60` |
+| Rate limit, per client | `AGENT_RATE_LIMIT_PER_MIN` (default 20) | `429` + `Retry-After` (computed) |
+| Rate limit, whole demo | `AGENT_GLOBAL_LIMIT_PER_MIN` (default 60) | `429` + `Retry-After` (computed) |
 
 Client identity, in order: `cf-connecting-ip`, `x-real-ip`, `x-forwarded-for` (first hop), else a single shared `"unknown"` bucket — it fails closed rather than open (tighter, never looser).
 
-This ordering assumes the platform overwrites client-supplied values, which Vercel, Cloudflare and every mainstream proxy do — they set these headers from the accepted connection. On a host that forwards the client's own copy, the limiter would be spoofable; put a platform-level rate limit in front instead. Buckets are a sliding one-minute window in module memory, evicted once the map exceeds 10 000 entries, so an attacker cycling addresses cannot grow memory without bound.
+This ordering assumes the platform overwrites client-supplied values, which Vercel, Cloudflare and every mainstream proxy do — they set these headers from the accepted connection. On a host that forwards the client's own copy, the limiter would be spoofable; put a platform-level rate limit in front instead.
+
+### Response headers
+
+Every response after admission advertises the quota, so a client can pace itself instead of walking into a wall, and an operator can confirm the ceiling is live without reading logs:
+
+| Header | Meaning |
+| :--- | :--- |
+| `X-RateLimit-Limit` | The ceiling that actually binds this caller (the tighter of the two); omitted when both are off |
+| `X-RateLimit-Remaining` | Requests left in the current minute under that ceiling |
+| `X-RateLimit-Reset` | Seconds until headroom can grow again |
+| `Retry-After` | On `429` only: seconds until the oldest hit leaves the window |
+
+`Retry-After` is computed from the window, not fixed. A constant `60` is wrong in both directions: it makes the next client wait longer than needed, and it would keep saying `60` under a shorter window.
+
+### Memory is bounded in O(excess), not O(capacity)
+
+Tracked clients live in an insertion-ordered map that doubles as an LRU list. Past 10 000 entries the least-recently-seen clients are dropped until the map fits again — a bounded, constant-cost operation.
+
+This replaced a full-map sweep that ran *after* the map had already exceeded its cap. With every bucket still live, that sweep deleted nothing, so the next request swept again: O(n) per request, O(n²) across a spray of addresses. Measured: 3 000 addresses cost 225 ms that way and 50 000 cost about 20 ms after the fix; the old version could not admit 20 000 addresses in two minutes. A "safety cap" that degrades quadratically under exactly the attack it exists for is worse than no cap.
+
+The cost of bounded memory is honest and specific: eviction forgets a client's spent quota, so an attacker with a large address pool can reset their own per-client budget. That is why the **global** ceiling is the one that matters — it does not depend on per-client accounting at all.
 
 ### Why there are two ceilings
 
@@ -111,12 +132,18 @@ A request turned away by the global ceiling is **not** charged to that client's 
 
 The counter lives in module memory. On a platform running several instances the effective ceiling is `ceiling × instances`, and a cold start resets the window. That is a deliberate trade-off for a stateless public demo: a shared counter would put a network round-trip (and a new failure mode) in the hot path of a talk.
 
+This is the one place where the implementation is not "best practice for a high-traffic API", and it is a decision rather than an oversight. A Redis/Upstash-backed limiter buys an exact global cap for a talk demo at the price of a dependency, a network hop on every request, and a new way for the stage to break when the store is slow. The interface is the seam: `handleAgentRequest(request, env, limiter)` accepts any `RateLimiter`, so a shared implementation is a one-line substitution with no call-site changes and its own tests.
+
 The genuinely global layer belongs at the edge, and it is configuration rather than code:
 
 - **Vercel** — a Firewall rate-limit rule on `/api/agent` (dashboard → Firewall).
 - **Cloudflare** — a Rate Limiting rule on `/api/agent`.
 
-Put that in front for a public deployment; the in-process ceilings then act as the inner guard that keeps a single misbehaving instance cheap. If a hard, single global cap is ever required without a platform rule, replace `createRateLimiter` with a Redis/Upstash implementation — the handler takes a `RateLimiter` interface, so no call site changes.
+Put that in front for a public deployment; the in-process ceilings then act as the inner guard that keeps a single misbehaving instance cheap.
+
+### What the tests pin
+
+`tests/rate-limiter.test.ts` drives the limiter with an injected clock, so no test sleeps: exact limit boundaries, sliding (not fixed-bucket) expiry, per-client isolation, the global ceiling, `Retry-After` derived from the window, custom window lengths, LRU eviction semantics, and a regression guard that admission cost stays linear under an address spray. `tests/agent-handler.test.ts` covers the HTTP surface: quota headers on success and on `429`, the countdown, and that a `400` after admission still advertises the quota.
 
 What a caller may influence: `messages`, `tools`, and a `session` label. The label is forwarded as `x-opencode-session` only when it matches `[A-Za-z0-9._:-]{1,64}`; anything else becomes `"ai-101-deck-demo"`, so a header cannot be forged.
 

@@ -69,61 +69,127 @@ const SESSION_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 /** Timestamps of admitted requests inside the current minute, ascending. */
 type Window = number[];
 
-export type Admission = { ok: true } | { ok: false; scope: "client" | "global" };
+/** What a caller is allowed to know about its own quota. */
+type RateStats = {
+  /** The ceiling that actually binds this caller; `0` when both ceilings are off. */
+  limit: number;
+  remaining: number;
+  /** Seconds until headroom can grow again. */
+  resetSeconds: number;
+};
+
+export type RateDecision =
+  | ({ ok: true } & RateStats)
+  | ({ ok: false; scope: "client" | "global"; retryAfterSeconds: number } & RateStats);
 
 export type RateLimiter = {
-  admit(ip: string, limits: { perClient: number; global: number }, now?: number): Admission;
+  admit(ip: string, limits: { perClient: number; global: number }, now?: number): RateDecision;
 };
+
+/** Drop expired hits in place-ish: O(expired), and no copy when nothing has expired. */
+function prune(hits: Window, cutoff: number): Window {
+  let i = 0;
+  while (i < hits.length && hits[i] <= cutoff) i += 1;
+  return i === 0 ? hits : hits.slice(i);
+}
 
 /**
  * A sliding one-minute window with two ceilings: per client (fairness) and global (the bill).
  *
  * State lives in the closure, so a process holds one instance and a test can hold its own —
  * the deterministic alternative to a module-level singleton that leaks between test cases.
- * `0` disables a ceiling.
+ * `0` disables a ceiling; with both off, nothing is recorded at all.
  */
 export function createRateLimiter(options: { windowMs?: number; maxBuckets?: number } = {}): RateLimiter {
   const windowMs = options.windowMs ?? RATE_WINDOW_MS;
   const maxBuckets = options.maxBuckets ?? MAX_RATE_BUCKETS;
 
+  // Insertion-ordered, and every admitted request re-inserts its key, so the front of the map
+  // is the least-recently-seen client.
   const clients = new Map<string, Window>();
   let globalWindow: Window = [];
 
+  const secondsUntil = (at: number, now: number) => Math.max(1, Math.ceil((at - now) / 1000));
+  /**
+   * When the next slot frees: the oldest hit leaves the window first. This is what `Retry-After`
+   * must say — a fixed value over-waits the next client and under-promises accuracy.
+   */
+  const resetOf = (hits: Window, now: number) => secondsUntil((hits[0] ?? now) + windowMs, now);
+
   return {
     admit(ip, limits, now = Date.now()) {
-      const cutoff = now - windowMs;
-      const perClient = (clients.get(ip) ?? []).filter((t) => t > cutoff);
-      const global = globalWindow.filter((t) => t > cutoff);
+      if (limits.perClient <= 0 && limits.global <= 0) {
+        return { ok: true, limit: 0, remaining: 0, resetSeconds: 0 };
+      }
 
-      // Charge the pruned windows even when rejecting, so stale entries do not linger.
-      const store = () => {
-        clients.set(ip, perClient);
+      const cutoff = now - windowMs;
+      const perClientOn = limits.perClient > 0;
+      const globalOn = limits.global > 0;
+
+      // Only track what is actually enforced: a disabled ceiling must not allocate.
+      const mine = perClientOn ? prune(clients.get(ip) ?? [], cutoff) : [];
+      const global = globalOn ? prune(globalWindow, cutoff) : [];
+
+      const remember = () => {
+        if (perClientOn) {
+          // Re-insert to move this client to the back (LRU order for eviction below).
+          clients.delete(ip);
+          clients.set(ip, mine);
+        }
         globalWindow = global;
       };
 
-      if (limits.perClient > 0 && perClient.length >= limits.perClient) {
-        store();
-        return { ok: false, scope: "client" };
+      const stats = (hits: Window, limit: number, used: number): RateStats => {
+        const remaining = Math.max(0, limit - used);
+        return { limit, remaining, resetSeconds: resetOf(hits, now) };
+      };
+
+      if (perClientOn && mine.length >= limits.perClient) {
+        remember();
+        return {
+          ok: false,
+          scope: "client",
+          retryAfterSeconds: resetOf(mine, now),
+          ...stats(mine, limits.perClient, mine.length),
+        };
       }
-      if (limits.global > 0 && global.length >= limits.global) {
-        store();
-        return { ok: false, scope: "global" };
+      if (globalOn && global.length >= limits.global) {
+        remember();
+        return {
+          ok: false,
+          scope: "global",
+          retryAfterSeconds: resetOf(global, now),
+          ...stats(global, limits.global, global.length),
+        };
       }
 
       // Only an admitted request is charged, so being turned away by the demo-wide ceiling
       // never costs a client its own budget.
-      perClient.push(now);
-      global.push(now);
-      store();
+      if (perClientOn) mine.push(now);
+      if (globalOn) global.push(now);
+      remember();
 
+      // Bounded memory in O(excess), not O(capacity): drop least-recently-seen clients until the
+      // map fits. A full-map sweep here made every request O(n) — and every request O(n²) across
+      // a spray — which is a denial of service dressed up as a safety cap.
       if (clients.size > maxBuckets) {
-        for (const [key, hits] of clients) {
-          const live = hits.filter((t) => t > cutoff);
-          if (live.length === 0) clients.delete(key);
-          else clients.set(key, live);
+        for (const key of clients.keys()) {
+          if (clients.size <= maxBuckets) break;
+          clients.delete(key);
         }
       }
-      return { ok: true };
+
+      // Report the tighter ceiling, so the client sees the constraint that actually binds.
+      const clientRoom = perClientOn ? { ...stats(mine, limits.perClient, mine.length) } : null;
+      const globalRoom = globalOn ? { ...stats(global, limits.global, global.length) } : null;
+      const tighter =
+        clientRoom && globalRoom
+          ? clientRoom.remaining <= globalRoom.remaining
+            ? clientRoom
+            : globalRoom
+          : (clientRoom ?? globalRoom ?? { limit: 0, remaining: 0, resetSeconds: 0 });
+
+      return { ok: true, ...tighter };
     },
   };
 }
@@ -168,6 +234,30 @@ function readLimit(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw === "") return fallback;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+/**
+ * Advertise the caller's quota.
+ *
+ * Best practice for a public endpoint: a client that can see its remaining budget backs off
+ * before it is refused, which is friendlier than a wall of 429s — and it makes the ceiling
+ * observable, so an operator can confirm it is active without reading server logs.
+ */
+function quotaHeaders(decision: RateDecision): Record<string, string> {
+  if (decision.limit <= 0) return {};
+  return {
+    "X-RateLimit-Limit": String(decision.limit),
+    "X-RateLimit-Remaining": String(decision.remaining),
+    "X-RateLimit-Reset": String(decision.resetSeconds),
+  };
+}
+
+/** Merge headers into an existing response without consuming or re-wrapping its body. */
+function withHeaders(response: Response, extra: Record<string, string>): Response {
+  if (Object.keys(extra).length === 0) return response;
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(extra)) headers.set(key, value);
+  return new Response(response.body, { status: response.status, headers });
 }
 
 /** Thrown by the capped reader; each caller maps it to its own message. */
@@ -236,13 +326,24 @@ export async function handleAgentRequest(
   const perClient = readLimit(env.AGENT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_LIMIT_PER_MIN);
   const global = readLimit(env.AGENT_GLOBAL_LIMIT_PER_MIN, DEFAULT_GLOBAL_LIMIT_PER_MIN);
   const admission = limiter.admit(clientIp(request), { perClient, global });
+
   if (!admission.ok) {
     // Same status, honest reason: one is "you are too fast", the other is "the demo is busy".
     const message =
       admission.scope === "client" ? "演示请求过于频繁，请稍后再试" : "演示整体请求量已达上限，请稍后再试";
-    return fail(429, message, { "Retry-After": "60" });
+    return fail(429, message, {
+      // When a slot actually frees, not a fixed guess at it.
+      "Retry-After": String(admission.retryAfterSeconds),
+      ...quotaHeaders(admission),
+    });
   }
 
+  // Every response after admission carries the quota, so a client can pace itself and an
+  // operator can see the ceiling working.
+  return withHeaders(await completeRequest(request, key, model, env), quotaHeaders(admission));
+}
+
+async function completeRequest(request: Request, key: string, model: string, env: AgentEnv): Promise<Response> {
   const body = await readCappedBody(request, MAX_BODY_BYTES);
   if (!body.ok) return body.response;
 

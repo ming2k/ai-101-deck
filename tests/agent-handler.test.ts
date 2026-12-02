@@ -248,6 +248,63 @@ describe("rate limiting", () => {
   });
 });
 
+describe("quota advertisement", () => {
+  it("reports the budget on a successful call", async () => {
+    reply = {};
+    const env: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "5", AGENT_GLOBAL_LIMIT_PER_MIN: "100000" };
+    const res = await send(oneMessage, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-ratelimit-limit")).toBe("5");
+    expect(res.headers.get("x-ratelimit-remaining")).toBe("4");
+    expect(Number(res.headers.get("x-ratelimit-reset"))).toBeGreaterThan(0);
+    // The body must survive having headers merged into the response.
+    expect(await res.json()).toHaveProperty("choices");
+  });
+
+  it("counts down as the client spends its budget", async () => {
+    reply = {};
+    const env: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "3", AGENT_GLOBAL_LIMIT_PER_MIN: "100000" };
+    const ip = nextIp();
+    const remaining: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      remaining.push((await send(oneMessage, env, ip)).headers.get("x-ratelimit-remaining") ?? "?");
+    }
+    expect(remaining).toEqual(["2", "1", "0"]);
+  });
+
+  it("states a retry delay derived from the window, not a fixed sixty", async () => {
+    const env: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "1", AGENT_GLOBAL_LIMIT_PER_MIN: "100000" };
+    const ip = nextIp();
+    // A two-second window makes the derivation observable: a hardcoded value would read 60.
+    const shortWindow = createRateLimiter({ windowMs: 2_000 });
+    const first = await handleAgentRequest(postBody(oneMessage, ip), env, shortWindow);
+    const second = await handleAgentRequest(postBody(oneMessage, ip), env, shortWindow);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
+    const retryAfter = Number(second.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(2);
+    expect(second.headers.get("x-ratelimit-remaining")).toBe("0");
+  });
+
+  it("keeps the quota on responses that fail after admission", async () => {
+    // A refused payload should still tell the client what it has left.
+    const env: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "4", AGENT_GLOBAL_LIMIT_PER_MIN: "100000" };
+    const res = await send({ messages: [] }, env);
+    expect(res.status).toBe(400);
+    expect(res.headers.get("x-ratelimit-limit")).toBe("4");
+  });
+
+  it("advertises nothing when both ceilings are disabled", async () => {
+    reply = {};
+    const off: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "0", AGENT_GLOBAL_LIMIT_PER_MIN: "0" };
+    const res = await send(oneMessage, off);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-ratelimit-limit")).toBeNull();
+  });
+});
+
 describe("upstream call", () => {
   it("forwards the key as a bearer token and passes the answer through", async () => {
     reply = { body: JSON.stringify({ choices: [{ message: { content: "好的" } }] }) };

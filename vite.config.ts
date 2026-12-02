@@ -107,7 +107,9 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
     if (!req.readableEnded) req.resume();
 
     res.statusCode = response.status;
-    response.headers.forEach((value, key) => res.setHeader(key, value));
+    response.headers.forEach((value, key) => {
+      res.setHeader(key, value);
+    });
     if (!response.body) return void res.end();
     Readable.fromWeb(response.body as never)
       .on("error", () => res.destroy())

@@ -12,9 +12,10 @@ npm run dev                        # one dev server, all three entries (HMR, /ap
 npm run dev:web                    # …opening the reading entry
 npm run dev:present                # …opening the talk entry
 npm run dev:print                  # …opening the print view
+npm run lint                       # Biome: lint + format check (one tool, no separate Prettier)
 npm test                           # proxy contract, dev server, slide + provider logic, deploy config
 npm run smoke                      # build + drive a real browser over the three entries
-npm run verify                     # typecheck + tests + smoke — the same gates CI runs
+npm run verify                     # lint + typecheck + tests + smoke — the same gates CI runs
 npm run typecheck                  # tsc, no emit
 npm run build && npm run preview   # the real talk: fonts, images, audio bundled, works offline
 npm run pdf                        # 16:9 digital PDF (with section bookmarks)
@@ -152,7 +153,7 @@ The deck is published at a **sub-path** of a parent site — `https://hihusky.co
 - **Static hosting without a proxy**: upload `dist/` and set `VITE_BASE=/…/` to the real path. The agent slide then runs on BYOK or the offline demo; nothing else breaks.
 - **Required secret**: set `OPENCODE_API_KEY` (plus the optional `OPENCODE_BASE_URL`, `OPENCODE_MODEL`, `AGENT_RATE_LIMIT_PER_MIN`, `AGENT_GLOBAL_LIMIT_PER_MIN`) in the platform dashboard — never in the repo.
 - **Edge rate limit**: the in-process ceilings bound one instance; add a Vercel Firewall / Cloudflare Rate Limiting rule on `/api/agent` for the global layer. Rationale and the cost arithmetic: [Agent API §3](docs/agent-api-and-tools.md#3-limits-errors-and-abuse-control).
-- **CI**: `.github/workflows/verify.yml` runs two jobs on every push and pull request — `verify` (`npm ci && npm run typecheck && npm test`) and `smoke` (`npm run build && npm run smoke -- --no-build`, a real browser against the built site). Node comes from `.nvmrc`.
+- **CI**: `.github/workflows/verify.yml` runs two jobs on every push and pull request — `verify` (`npm ci && npm run lint && npm run typecheck && npm test`) and `smoke` (`npm run build && npm run smoke -- --no-build`, a real browser against the built site). Node comes from `.nvmrc`.
 
 Endpoint contract, limits, and the five home tools: [Agent API and tools](docs/agent-api-and-tools.md).
 
@@ -192,7 +193,8 @@ api/, functions/  Vercel and Cloudflare Pages entry points
 scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
                   generate-qr.mjs (URL → static QR path), smoke.mjs (browser smoke test)
 tests/            agent-proxy contract tests, deployment-config assertions (vitest)
-.github/          CI: typecheck, tests, build on every push and pull request
+biome.json        lint + format in one tool (`npm run lint`, `npm run lint:fix`)
+.github/          CI: verify (lint/typecheck/test) + smoke (real browser) on every push and PR
 ```
 
 Details and module boundaries: [Architecture §8](docs/architecture.md#8-source-tree).

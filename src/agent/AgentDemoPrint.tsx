@@ -24,7 +24,7 @@ export function AgentDemoPrintSlide() {
 
       <div className="agent-body">
         <div className="agent-scene-col">
-          <HomeScene home={PRINT_SNAPSHOT_HOME} />
+          <HomeScene home={PRINT_SNAPSHOT_HOME} animate={false} />
         </div>
 
         <div className="agent-panel">
@@ -40,6 +40,7 @@ export function AgentDemoPrintSlide() {
 
           <div className="agent-log">
             {PRINT_SNAPSHOT_LOG.map((e, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: constant snapshot array
               <LogLine key={i} e={e} animate={false} />
             ))}
           </div>

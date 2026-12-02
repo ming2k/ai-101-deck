@@ -1,4 +1,7 @@
 node_modules
+# npm is the package manager (see packageManager in package.json); a stray pnpm run must not
+# leave a second lockfile that the platform would then prefer.
+pnpm-lock.yaml
 dist
 export
 *.tsbuildinfo

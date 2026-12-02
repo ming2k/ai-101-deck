@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { assetUrl, useRenderSurface } from "../deck/mode";
 import { EXAMPLES, type HomeState, homeBrief, INITIAL_HOME, SYSTEM_PROMPT, TOOL_SCHEMAS, TOOLS } from "./config";
 import { HomeScene, LogLine } from "./HomeScene";
@@ -111,6 +111,26 @@ export function AgentDemo() {
     };
   }, [isStatic]);
 
+  // Only touches refs, so it is stable: the effect below can depend on it without being torn
+  // down and rebuilt on every render (which would recreate the Audio element each time).
+  const unlockAudio = useCallback(() => {
+    const a = audioRef.current;
+    if (!a || audioUnlocked.current || !a.paused) return;
+    audioUnlocked.current = true;
+    a.muted = true;
+    void a
+      .play()
+      .then(() => {
+        a.pause();
+        a.currentTime = 0;
+        a.muted = false;
+      })
+      .catch(() => {
+        a.muted = false;
+        audioUnlocked.current = false;
+      });
+  }, []);
+
   useEffect(() => {
     if (isStatic) return;
     const audio = new Audio(MUSIC);
@@ -129,8 +149,11 @@ export function AgentDemo() {
       audio.pause();
       audioRef.current = null;
     };
-  }, [isStatic]);
+  }, [isStatic, unlockAudio]);
 
+  // `log` and `busy` are the trigger, not an input: the intent is "when the trace grows or the
+  // demo starts working, follow it". The body deliberately reads neither.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: log/busy trigger the scroll
   useEffect(() => {
     if (!isStatic) {
       logEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -143,23 +166,6 @@ export function AgentDemo() {
     const next = fn(homeRef.current);
     homeRef.current = next;
     setHome(next);
-  }
-
-  function unlockAudio() {
-    const a = audioRef.current;
-    if (!a || audioUnlocked.current || !a.paused) return;
-    audioUnlocked.current = true;
-    a.muted = true;
-    a.play()
-      .then(() => {
-        a.pause();
-        a.currentTime = 0;
-        a.muted = false;
-      })
-      .catch(() => {
-        a.muted = false;
-        audioUnlocked.current = false;
-      });
   }
 
   function pickPreset(id: ProviderPresetId) {
@@ -439,6 +445,7 @@ export function AgentDemo() {
           <div className="agent-toolbar">
             <div className="agent-toolbar-left">
               <button
+                type="button"
                 className={`agent-switch ${toolsOn ? "is-on" : ""}`}
                 onClick={() => setToolsOn((v) => !v)}
                 disabled={isStatic}
@@ -463,7 +470,7 @@ export function AgentDemo() {
                 <i className="agent-status-dot" />
                 {statusBadge.label}
               </button>
-              <button className="agent-reset" onClick={reset} disabled={isStatic || busy}>
+              <button type="button" className="agent-reset" onClick={reset} disabled={isStatic || busy}>
                 重来
               </button>
             </div>
@@ -634,6 +641,7 @@ export function AgentDemo() {
                   </div>
                 )}
                 {log.map((e, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: append-only trace: position is the identity
                   <LogLine key={i} e={e} animate={!isStatic} />
                 ))}
                 {busy && (
@@ -647,7 +655,12 @@ export function AgentDemo() {
 
               <div className="agent-examples">
                 {EXAMPLES.map((ex) => (
-                  <button key={ex} onClick={() => run(ex)} disabled={isStatic || busy || engine === "probing"}>
+                  <button
+                    type="button"
+                    key={ex}
+                    onClick={() => run(ex)}
+                    disabled={isStatic || busy || engine === "probing"}
+                  >
                     {ex}
                   </button>
                 ))}
@@ -656,7 +669,7 @@ export function AgentDemo() {
                 className="agent-input"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run(input);
+                  void run(input);
                 }}
               >
                 <input

@@ -12,8 +12,8 @@ type NavigatorWithWakeLock = Navigator & {
 export function useWakeLock(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
-    const nav = navigator as NavigatorWithWakeLock;
-    if (!nav.wakeLock) return;
+    const wakeLock = (navigator as NavigatorWithWakeLock).wakeLock;
+    if (!wakeLock) return;
 
     let sentinel: WakeLockSentinelLike | null = null;
     let active = true;
@@ -21,7 +21,7 @@ export function useWakeLock(enabled: boolean) {
     const acquire = async () => {
       if (!active || document.visibilityState !== "visible") return;
       try {
-        sentinel = await nav.wakeLock!.request("screen");
+        sentinel = await wakeLock.request("screen");
       } catch {
         /* permission denied or unsupported in this context */
       }

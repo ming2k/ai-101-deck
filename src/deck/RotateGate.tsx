@@ -42,12 +42,12 @@ export function RotateGate({ onDismiss, onFullscreen }: Props) {
       </p>
       <div className="rotate-actions">
         {onFullscreen && (
-          <button className="rotate-go" onClick={onFullscreen}>
+          <button type="button" className="rotate-go" onClick={onFullscreen}>
             <FullscreenIcon />
             横屏全屏观看
           </button>
         )}
-        <button className="rotate-skip" onClick={onDismiss}>
+        <button type="button" className="rotate-skip" onClick={onDismiss}>
           仍然竖屏查看
         </button>
       </div>

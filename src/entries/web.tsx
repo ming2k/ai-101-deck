@@ -12,6 +12,7 @@ import { DeckModeContext } from "../deck/mode";
 import { initTheme } from "../deck/theme";
 import { sections } from "../slides/shared";
 import { WEB_CATALOG, WEB_SEQUENCE } from "../slides/web";
+import { rootElement } from "./root";
 
 /*
  * Scenario entry: online reading / visitor walkthrough.
@@ -20,7 +21,7 @@ import { WEB_CATALOG, WEB_SEQUENCE } from "../slides/web";
 initTheme();
 document.title = "AI，其实很简单";
 
-createRoot(document.getElementById("root")!).render(
+createRoot(rootElement()).render(
   <StrictMode>
     <DeckModeContext.Provider value="web">
       <MotionConfig reducedMotion="user">

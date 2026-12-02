@@ -3,7 +3,7 @@ import { type PointerEvent, useContext, useState } from "react";
 import { useRenderSurface } from "../deck/mode";
 import { ease } from "../deck/motion";
 import { StepContext } from "../deck/Reveal";
-import { ERAS, HARNESS_EVENTS, N, xOf } from "./harnessData";
+import { ERAS, eraAt, HARNESS_EVENTS, N, xOf } from "./harnessData";
 
 export function HarnessTimelineSlide() {
   const step = useContext(StepContext);
@@ -14,7 +14,7 @@ export function HarnessTimelineSlide() {
   const [picked, setPicked] = useState<{ idx: number; atStep: number } | null>(null);
   const active = picked && picked.atStep === step ? picked.idx : stepIdx;
   const ev = HARNESS_EVENTS[active];
-  const era = ERAS.find((e) => ev.date.startsWith(e.year))!;
+  const era = eraAt(active);
   const pick = (i: number) => setPicked({ idx: Math.max(0, Math.min(N - 1, i)), atStep: step });
   const stop = (e: PointerEvent) => e.stopPropagation();
 
@@ -56,6 +56,7 @@ export function HarnessTimelineSlide() {
           const state = i === active ? "is-active" : i < active ? "is-past" : "is-future";
           return (
             <button
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed timeline: never reordered or filtered at runtime
               key={i}
               type="button"
               className={`htl-node ${state} ${e.key ? "is-key" : ""} ${i % 2 ? "is-below" : "is-above"}`}

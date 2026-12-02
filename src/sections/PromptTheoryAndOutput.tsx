@@ -62,7 +62,7 @@ export function PromptRomeSlide() {
       </header>
 
       <div className="rome-map" aria-hidden>
-        <svg viewBox="0 0 1600 130">
+        <svg viewBox="0 0 1600 130" aria-hidden>
           {GHOST_ROUTES.map((d) => (
             <path key={d} d={d} className="rome-route" />
           ))}

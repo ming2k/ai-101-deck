@@ -68,6 +68,7 @@ export function Points({
       <h2>{title}</h2>
       <ol className="points">
         {items.map((item, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: static prop array: fixed for the life of the slide
           <li key={i}>
             <Reveal at={reveal ? i + 1 : 0} className="point">
               <span className="point-num tabular">{i + 1}</span>
@@ -117,10 +118,12 @@ export function Flow({ title, steps, reveal = true }: { title?: ReactNode; steps
       <div className="flow" style={{ gridTemplateColumns: steps.map(() => "1fr").join(" auto ") }}>
         {steps.flatMap((s, i) => [
           i > 0 && (
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed per-slide flow: same steps every render
             <Reveal key={`a${i}`} at={reveal ? i : 0} className="flow-arrow-wrap">
               <Arrow />
             </Reveal>
           ),
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed per-slide flow: same steps every render
           <Reveal key={i} at={reveal ? i : 0} className="flow-box">
             {s}
           </Reveal>,

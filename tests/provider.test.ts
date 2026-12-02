@@ -116,7 +116,7 @@ describe("presets", () => {
   });
 
   it("`custom` ships empty so the user must fill it in", () => {
-    const custom = PROVIDER_PRESETS.find((p) => p.id === "custom")!;
-    expect(custom.baseUrl).toBe("");
+    const custom = PROVIDER_PRESETS.find((p) => p.id === "custom");
+    expect(custom?.baseUrl).toBe("");
   });
 });

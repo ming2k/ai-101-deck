@@ -45,6 +45,7 @@ export function Overview({ slides, sections, current, onPick, onClose }: Props) 
         const section = sections.find((x) => x.id === s.section);
         return (
           <button
+            type="button"
             key={s.id}
             ref={i === current ? currentThumb : undefined}
             className={`thumb ${i === current ? "is-current" : ""}`}

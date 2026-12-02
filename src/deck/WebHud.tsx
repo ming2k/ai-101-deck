@@ -118,7 +118,16 @@ export function ShortcutHelpModal({ onClose }: { onClose: () => void }) {
   ];
 
   return (
-    <div className="shortcut-backdrop" onClick={onClose} onPointerDown={stop} onPointerUp={stop}>
+    // The scrim is a pointer convenience; Escape and the close button are the accessible paths.
+    <div
+      className="shortcut-backdrop"
+      aria-hidden
+      onPointerDown={stop}
+      onPointerUp={(e) => {
+        // Only a press that both starts and ends on the scrim dismisses it.
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
         ref={dialog}
         className="shortcut-card"
@@ -126,7 +135,6 @@ export function ShortcutHelpModal({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="shortcut-help-title"
         tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="shortcut-head">
           <h3 id="shortcut-help-title">快捷键与模式</h3>

@@ -28,7 +28,9 @@ function applyTheme(next: Theme, broadcast: boolean) {
   } catch {
     /* ignore */
   }
-  listeners.forEach((fn) => fn(next));
+  listeners.forEach((fn) => {
+    fn(next);
+  });
   if (broadcast) postSync({ type: "theme", theme: next });
 }
 

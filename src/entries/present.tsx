@@ -14,6 +14,7 @@ import { Presenter } from "../deck/Presenter";
 import { initTheme } from "../deck/theme";
 import { PRESENT_CATALOG, PRESENT_SEQUENCE } from "../slides/present";
 import { sections } from "../slides/shared";
+import { rootElement } from "./root";
 
 /*
  * Scenario entry: the in-room talk. One bundle serves both windows — the audience screen
@@ -27,7 +28,7 @@ document.title = presenter ? "讲者视图 · AI，其实很简单" : "演讲 ·
 
 const slides = composeSlides(PRESENT_CATALOG, PRESENT_SEQUENCE);
 
-createRoot(document.getElementById("root")!).render(
+createRoot(rootElement()).render(
   <StrictMode>
     <DeckModeContext.Provider value={mode}>
       <MotionConfig reducedMotion="user">

@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "npm@11.21.3",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -11,11 +12,14 @@
     "dev:web": "vite --open",
     "dev:present": "vite --open present.html",
     "dev:print": "vite --open \"print.html?print&preset=slide\"",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke": "node scripts/smoke.mjs",
-    "verify": "npm run typecheck && npm test && npm run smoke",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run smoke",
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "qr": "node scripts/generate-qr.mjs",

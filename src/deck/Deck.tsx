@@ -252,12 +252,12 @@ export function Deck({ slides, sections }: Props) {
         )}
       </AnimatePresence>
       {portrait && gateHidden && (
-        <button className="rotate-nudge" onClick={() => setGateHidden(false)}>
+        <button type="button" className="rotate-nudge" onClick={() => setGateHidden(false)}>
           横屏观看
         </button>
       )}
       {isTouch && fullscreen.supported && !fullscreen.active && !blank && !overview && (
-        <button className="fullscreen-chip" onClick={() => fullscreen.enter()} aria-label="全屏观看">
+        <button type="button" className="fullscreen-chip" onClick={() => fullscreen.enter()} aria-label="全屏观看">
           <FullscreenIcon />
           全屏
         </button>

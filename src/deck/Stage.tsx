@@ -12,7 +12,8 @@ export function Stage({ children, className = "" }: { children: ReactNode; class
   const [scale, setScale] = useState(0);
 
   useLayoutEffect(() => {
-    const el = ref.current!;
+    const el = ref.current;
+    if (!el) return;
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       setScale(Math.min(width / STAGE_W, height / STAGE_H));

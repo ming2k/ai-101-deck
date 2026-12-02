@@ -77,8 +77,11 @@ try {
     await page.goto(`${root}${path}`, { waitUntil: "networkidle", timeout: 30_000 });
     await page.waitForTimeout(600);
     const snapshot = await page.evaluate(() => {
-      const named = (el) => (el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || "").trim();
+      const named = (el) =>
+        // biome-ignore lint/performance/useDomNodeTextContent: accessible name = what is rendered
+        (el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || "").trim();
       return {
+        // biome-ignore lint/performance/useDomNodeTextContent: rendered text only; textContent would include aria-hidden content
         text: document.body.innerText.replace(/\s+/g, " ").trim(),
         fonts: document.fonts.status,
         pages: document.querySelectorAll(".print-page").length,
@@ -115,6 +118,7 @@ try {
     "bare base URL resolves",
     response.status() === 200 &&
       landed.pathname === base &&
+      // biome-ignore lint/performance/useDomNodeTextContent: rendered text only
       (await bare.evaluate(() => document.body.innerText.length)) > 0,
     `${landed.pathname} ${response.status()}`,
   );
@@ -132,6 +136,7 @@ try {
   await page.waitForTimeout(400);
   check(
     "deep link lands on the slide and step",
+    // biome-ignore lint/performance/useDomNodeTextContent: rendered text only
     (await page.evaluate(() => document.body.innerText)).includes("第 2 步"),
   );
   await page.keyboard.press("ArrowRight");
@@ -162,6 +167,7 @@ try {
   await page.goto(`${root}#/sign-off`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const signOff = await page.evaluate(() => ({
+    // biome-ignore lint/performance/useDomNodeTextContent: rendered text only
     text: document.body.innerText.replace(/\s+/g, " "),
     labels: [...document.querySelectorAll("svg[role='img']")].map((svg) => svg.getAttribute("aria-label") ?? ""),
   }));

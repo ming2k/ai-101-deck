@@ -350,6 +350,24 @@ export const ERAS = [
   return { ...era, first, count };
 });
 
+export type Era = (typeof ERAS)[number];
+
+/**
+ * The era an event belongs to, by index.
+ *
+ * `ERAS` is derived from `HARNESS_EVENTS` in chronological order, so each era owns a contiguous
+ * run: the last era that starts at or before `index` is the answer. Resolving by index instead
+ * of by matching the date string means there is no "no era found" case to assert away — and
+ * `tests/harness-data.test.ts` pins the two derivations against each other.
+ */
+export function eraAt(index: number): Era {
+  let era = ERAS[0];
+  for (const candidate of ERAS) {
+    if (candidate.first >= 0 && candidate.first <= index) era = candidate;
+  }
+  return era;
+}
+
 export const N = HARNESS_EVENTS.length;
 /** Horizontal centre of dot i, as a percentage of the track width. */
 export const xOf = (i: number) => ((i + 0.5) / N) * 100;

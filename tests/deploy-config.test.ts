@@ -71,8 +71,8 @@ describe("toolchain pinning", () => {
     const nvmrc = readFileSync(".nvmrc", "utf8").trim();
     const minimum = pkg.engines?.node?.match(/(\d+)\.(\d+)/);
 
-    expect(minimum).toBeTruthy();
-    const [major, minor] = [Number(minimum![1]), Number(minimum![2])];
+    if (!minimum) throw new Error("package.json must declare engines.node");
+    const [major, minor] = [Number(minimum[1]), Number(minimum[2])];
     const [pinnedMajor, pinnedMinor] = nvmrc.split(".").map(Number);
     expect(pinnedMajor).toBeGreaterThanOrEqual(major);
     if (pinnedMajor === major) expect(pinnedMinor).toBeGreaterThanOrEqual(minor);

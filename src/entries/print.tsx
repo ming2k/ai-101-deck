@@ -12,6 +12,7 @@ import { DeckModeContext } from "../deck/mode";
 import { PrintDeck } from "../deck/PrintDeck";
 import { PRINT_CATALOG, PRINT_SEQUENCE } from "../slides/print";
 import { sections } from "../slides/shared";
+import { rootElement } from "./root";
 
 /*
  * Scenario entry: the printable set that `scripts/export-pdf.mjs` drives.
@@ -20,7 +21,7 @@ import { sections } from "../slides/shared";
 const printPreset = printPresetFromSearch();
 document.title = "打印与导出 · AI，其实很简单";
 
-createRoot(document.getElementById("root")!).render(
+createRoot(rootElement()).render(
   <StrictMode>
     <DeckModeContext.Provider value="print">
       <MotionConfig reducedMotion="always">

@@ -12,9 +12,10 @@ npm run dev                        # 一个 dev server，三个入口都能开�
 npm run dev:web                    # …启动后直接打开阅读版
 npm run dev:present                # …启动后直接打开演讲版
 npm run dev:print                  # …启动后直接打开打印视图
+npm run lint                       # Biome：lint + 格式检查（不额外引入 Prettier）
 npm test                           # 代理契约、dev server、幻灯片与 Provider 逻辑、部署配置
 npm run smoke                      # 构建后用真实浏览器跑三个入口
-npm run verify                     # 类型检查 + 测试 + 冒烟，与 CI 完全一致
+npm run verify                     # lint + 类型检查 + 测试 + 冒烟，与 CI 完全一致
 npm run typecheck                  # tsc 类型检查（不产出文件）
 npm run build && npm run preview   # 正式演讲：字体、图片、音频全内置，断网可用
 npm run pdf                        # 电子传阅版 PDF（16:9，含章节书签）
@@ -152,7 +153,7 @@ deck 发布在父站的**子路径**下——`https://hihusky.com/ai-101-deck/`�
 - **纯静态托管（无代理）**：上传 `dist/`，把 `VITE_BASE=/…/` 设成真实路径即可；Agent 页会走 BYOK 或离线演示，其余功能不受影响。
 - **必需密钥**：在平台面板配置 `OPENCODE_API_KEY`（可选 `OPENCODE_BASE_URL`、`OPENCODE_MODEL`、`AGENT_RATE_LIMIT_PER_MIN`、`AGENT_GLOBAL_LIMIT_PER_MIN`），不要写进仓库。
 - **边缘限流**：进程内两道上限只约束单个实例；全局那一层请加 Vercel Firewall / Cloudflare Rate Limiting 规则到 `/api/agent`。取舍与成本算术见 [Agent API §3](docs/agent-api-and-tools.md#3-limits-errors-and-abuse-control)。
-- **CI**：`.github/workflows/verify.yml` 在每次 push 与 PR 上跑两个 job——`verify`（`npm ci && npm run typecheck && npm test`）与 `smoke`（`npm run build && npm run smoke -- --no-build`，用真实浏览器打开构建产物）。Node 版本取自 `.nvmrc`。
+- **CI**：`.github/workflows/verify.yml` 在每次 push 与 PR 上跑两个 job——`verify`（`npm ci && npm run lint && npm run typecheck && npm test`）与 `smoke`（`npm run build && npm run smoke -- --no-build`，用真实浏览器打开构建产物）。Node 版本取自 `.nvmrc`。
 
 接口契约、限额与 5 个家居工具见 [Agent API 与工具](docs/agent-api-and-tools.md)。
 
@@ -191,7 +192,8 @@ api/, functions/  Vercel 与 Cloudflare Pages 入口
 scripts/          export-pdf.mjs（无头 Chrome + pdf-lib 书签注入）、
                   generate-qr.mjs（网址 → 静态二维码路径）、smoke.mjs（浏览器冒烟测试）
 tests/            Agent 代理契约测试、部署地址一致性断言（vitest）
-.github/          CI：每次 push 与 PR 跑类型检查、测试、构建
+biome.json        lint + 格式二合一（`npm run lint`、`npm run lint:fix`）
+.github/          CI：verify（lint/类型检查/测试）+ smoke（真实浏览器）
 ```
 
 模块职责与文件边界详见 [架构 §8](docs/architecture.md#8-source-tree)。

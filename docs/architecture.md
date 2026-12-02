@@ -118,8 +118,9 @@ api/, functions/  Vercel and Cloudflare Pages entry points
 scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
                   generate-qr.mjs (URL → static QR path for the closing pages),
                   smoke.mjs (browser smoke test), find-chrome.mjs (shared locator)
-tests/            vitest: agent-proxy contract, real dev-server behaviour, slide logic,
-                  deployment-config/QR consistency
+tests/            vitest: agent-proxy contract, rate limiting, env forwarding, real
+                  dev-server behaviour, slide/harness logic, deployment-config/QR consistency
+biome.json        lint + format in one tool (type-aware promise rules; CSS/MD excluded)
 site.config.mjs   published origin + sub-path (build base, canonical URL, QR addresses)
 tsconfig.json     the app program (`src`, DOM + vite/client types)
 tsconfig.node.json  everything that runs in Node (`tests`, `server`, `api`, `functions`, configs)

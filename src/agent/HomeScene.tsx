@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 import type { HomeState } from "./config";
 import type { ReplayLogEntry } from "./replay";
@@ -73,7 +73,7 @@ export function LogLine({ e, animate }: { e: LogEntry; animate: boolean }) {
 
 /* ── The cozy home ─────────────────────────────────────────── */
 
-export function HomeScene({ home }: { home: HomeState }) {
+export function HomeScene({ home, animate = true }: { home: HomeState; animate?: boolean }) {
   const cls = [
     "home",
     home.lightOn ? "is-lit" : "is-dark",
@@ -81,6 +81,21 @@ export function HomeScene({ home }: { home: HomeState }) {
     home.speakerOn ? "speaker-on" : "",
     home.playing ? "is-playing" : "",
   ].join(" ");
+
+  const nowPlayingContent = (
+    <>
+      <span className="home-eq">
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+      <span>
+        <b>Nobody Knows</b>
+        <small>Ludovico Einaudi</small>
+      </span>
+    </>
+  );
 
   return (
     <div className={cls}>
@@ -163,97 +178,140 @@ export function HomeScene({ home }: { home: HomeState }) {
         <circle cx="54" cy="64" r="8" fill="#5c402a" />
         <circle cx="446" cy="64" r="8" fill="#5c402a" />
         <g className="curtain curtain-left">
-          <rect x="74" y="68" width="176" height="342" rx="4" fill="url(#curtainGrad)" />
-          <line x1="112" y1="68" x2="112" y2="410" stroke="#9e6d42" strokeOpacity="0.35" strokeWidth="3" />
-          <line x1="164" y1="68" x2="164" y2="410" stroke="#9e6d42" strokeOpacity="0.35" strokeWidth="3" />
-          <line x1="216" y1="68" x2="216" y2="410" stroke="#9e6d42" strokeOpacity="0.35" strokeWidth="3" />
+          <rect x="84" y="72" width="166" height="322" fill="url(#curtainGrad)" />
+          {[110, 146, 182, 220].map((x) => (
+            <path key={x} d={`M${x} 74 V392`} stroke="#a9764c" strokeOpacity="0.38" strokeWidth="5" />
+          ))}
+          <rect
+            x="84"
+            y="72"
+            width="166"
+            height="322"
+            fill="none"
+            stroke="#a9764c"
+            strokeOpacity="0.4"
+            strokeWidth="2"
+          />
         </g>
         <g className="curtain curtain-right">
-          <rect x="250" y="68" width="176" height="342" rx="4" fill="url(#curtainGrad)" />
-          <line x1="284" y1="68" x2="284" y2="410" stroke="#9e6d42" strokeOpacity="0.35" strokeWidth="3" />
-          <line x1="336" y1="68" x2="336" y2="410" stroke="#9e6d42" strokeOpacity="0.35" strokeWidth="3" />
-          <line x1="388" y1="68" x2="388" y2="410" stroke="#9e6d42" strokeOpacity="0.35" strokeWidth="3" />
+          <rect x="250" y="72" width="166" height="322" fill="url(#curtainGrad)" />
+          {[276, 312, 348, 384].map((x) => (
+            <path key={x} d={`M${x} 74 V392`} stroke="#a9764c" strokeOpacity="0.38" strokeWidth="5" />
+          ))}
+          <rect
+            x="250"
+            y="72"
+            width="166"
+            height="322"
+            fill="none"
+            stroke="#a9764c"
+            strokeOpacity="0.4"
+            strokeWidth="2"
+          />
         </g>
 
-        {/* framed print on right wall */}
-        <g transform="translate(534, 114)">
-          <rect width="128" height="162" rx="3" fill="#6f5136" />
-          <rect x="9" y="9" width="110" height="144" fill="#f2ebe0" />
-          <circle cx="64" cy="66" r="24" fill="#d9a066" opacity="0.7" />
-          <path d="M22 132 Q64 90 106 132 Z" fill="#4a6653" opacity="0.6" />
+        {/* framed picture */}
+        <g>
+          <rect x="692" y="166" width="98" height="126" rx="3" fill="#6b4b31" />
+          <rect x="701" y="175" width="80" height="108" fill="#f0e3ca" />
+          <circle cx="741" cy="208" r="17" fill="#c37b52" opacity="0.82" />
+          <path d="M701 260 L726 228 L748 250 L766 232 L781 260 Z" fill="#7b8c74" opacity="0.86" />
+          <rect x="701" y="260" width="80" height="23" fill="#d7b98e" />
         </g>
-
-        {/* floor rug */}
-        <ellipse cx="450" cy="598" rx="310" ry="52" fill="#d6c2a5" opacity="0.72" />
-        <ellipse
-          cx="450"
-          cy="598"
-          rx="276"
-          ry="38"
-          fill="none"
-          stroke="#9d744d"
-          strokeOpacity="0.35"
-          strokeWidth="3"
-          strokeDasharray="8 6"
-        />
 
         {/* sofa */}
-        <g transform="translate(154, 412)">
-          <rect x="14" y="8" width="290" height="92" rx="18" fill="#5f7463" />
-          <rect x="0" y="54" width="38" height="72" rx="14" fill="#4c5f50" />
-          <rect x="280" y="54" width="38" height="72" rx="14" fill="#4c5f50" />
-          <rect x="24" y="64" width="132" height="58" rx="10" fill="#6e8572" />
-          <rect x="162" y="64" width="132" height="58" rx="10" fill="#6e8572" />
-          <rect x="18" y="118" width="282" height="22" rx="6" fill="#4a5b4e" />
-          <rect x="34" y="140" width="12" height="20" rx="3" fill="#5c402a" />
-          <rect x="272" y="140" width="12" height="20" rx="3" fill="#5c402a" />
-          <rect x="44" y="34" width="54" height="44" rx="10" fill="#dfb382" transform="rotate(-7 71 56)" />
-          <rect x="218" y="36" width="52" height="42" rx="10" fill="#c9855a" transform="rotate(6 244 57)" />
-        </g>
-
-        {/* floor lamp */}
-        <g className="lamp">
-          <ellipse cx="754" cy="542" rx="44" ry="12" fill="#4d3d2f" />
-          <rect x="750" y="218" width="8" height="324" fill="#5e4c3b" />
-          <polygon points="698,228 810,228 790,148 718,148" fill="#f2dfc1" stroke="#b08b60" strokeWidth="3" />
-          <circle className="lamp-bulb" cx="754" cy="212" r="56" fill="url(#bulbGlow)" />
-        </g>
-
-        {/* side table + speaker */}
-        <g transform="translate(526, 444)">
-          <rect x="0" y="34" width="154" height="14" rx="4" fill="#7c5636" />
-          <rect x="16" y="48" width="12" height="76" rx="3" fill="#68462a" />
-          <rect x="126" y="48" width="12" height="76" rx="3" fill="#68462a" />
-          <g className="speaker" transform="translate(46, -26)">
-            <rect width="62" height="62" rx="14" fill="#3a3733" />
-            <circle cx="31" cy="34" r="18" fill="#252320" stroke="#58544e" strokeWidth="2.5" />
-            <circle cx="31" cy="34" r="6" fill="#4a4742" />
-            <circle className="speaker-led" cx="31" cy="10" r="3.5" />
-            <g className="notes" fill="#93b29c">
-              <text className="note n1" x="6" y="-12" fontSize="22">
-                ♪
-              </text>
-              <text className="note n2" x="30" y="-26" fontSize="26">
-                ♫
-              </text>
-              <text className="note n3" x="50" y="-10" fontSize="20">
-                ♪
-              </text>
-            </g>
+        <ellipse cx="558" cy="625" rx="342" ry="56" fill="#78553d" opacity="0.28" />
+        <g className="sofa">
+          <rect x="352" y="412" width="392" height="166" rx="30" fill="#66755f" />
+          <rect x="374" y="392" width="342" height="122" rx="24" fill="#7d8c73" />
+          <rect x="392" y="452" width="310" height="88" rx="20" fill="#8b9a80" />
+          <rect x="330" y="448" width="54" height="132" rx="24" fill="#5d6b57" />
+          <rect x="714" y="448" width="54" height="132" rx="24" fill="#5d6b57" />
+          <rect x="372" y="566" width="18" height="22" rx="4" fill="#4a3a2b" />
+          <rect x="706" y="566" width="18" height="22" rx="4" fill="#4a3a2b" />
+          <g transform="rotate(-8 430 466)">
+            <rect x="398" y="430" width="88" height="74" rx="16" fill="#d3a274" />
+            <rect x="412" y="444" width="60" height="46" rx="10" fill="#e4bd95" opacity="0.55" />
+          </g>
+          <g transform="rotate(7 646 462)">
+            <rect x="606" y="428" width="84" height="72" rx="16" fill="#a8664e" />
+            <rect x="620" y="442" width="56" height="44" rx="10" fill="#c88a70" opacity="0.6" />
           </g>
         </g>
 
-        {/* warm room glow + dark overlay */}
-        <rect className="room-glow" width="900" height="680" fill="url(#warmGlow)" pointerEvents="none" />
-        <rect className="room-dim" width="900" height="680" fill="#18161a" pointerEvents="none" />
+        {/* rug */}
+        <ellipse cx="550" cy="620" rx="320" ry="46" fill="#8a654d" />
+        <ellipse cx="550" cy="620" rx="276" ry="34" fill="#a37c5e" opacity="0.75" />
+        <ellipse cx="550" cy="620" rx="190" ry="18" fill="#8a654d" opacity="0.45" />
+
+        {/* side table + speaker */}
+        <g>
+          <rect x="792" y="470" width="82" height="10" rx="4" fill="#5d402a" />
+          <rect x="818" y="478" width="10" height="96" fill="#5d402a" />
+          <rect x="838" y="546" width="30" height="8" rx="3" fill="#5d402a" />
+          <rect x="798" y="344" width="70" height="126" rx="12" fill="#3a3833" />
+          <rect x="806" y="352" width="54" height="110" rx="8" fill="#4a4740" />
+          <circle cx="833" cy="386" r="17" fill="#211f1c" />
+          <circle cx="833" cy="386" r="7" fill="#57534a" />
+          <circle cx="833" cy="434" r="21" fill="#211f1c" />
+          <circle cx="833" cy="434" r="9" fill="#57534a" />
+          <circle className="speaker-led" cx="857" cy="355" r="4" fill="#6b6458" />
+          <g className="speaker-eq">
+            <rect x="811" y="452" width="6" height="8" rx="2" fill="#d8b06f" />
+            <rect x="821" y="448" width="6" height="12" rx="2" fill="#d8b06f" />
+            <rect x="831" y="450" width="6" height="10" rx="2" fill="#d8b06f" />
+          </g>
+        </g>
+
+        {/* pendant lamp */}
+        <g>
+          <line x1="600" y1="0" x2="600" y2="198" stroke="#4f3b2b" strokeWidth="4" />
+          <path d="M548 198 H652 L674 262 H526 Z" fill="#d9bb90" stroke="#8a6744" strokeWidth="3" />
+          <path d="M548 198 H652" stroke="#f1dfbf" strokeWidth="4" opacity="0.7" />
+          <circle className="lamp-glow-circle" cx="600" cy="276" r="90" fill="url(#bulbGlow)" filter="url(#softGlow)" />
+          <circle className="lamp-bulb" cx="600" cy="272" r="17" fill="#8a7a65" />
+        </g>
+
+        {/* ambient washes */}
+        <rect className="light-wash" width="900" height="680" fill="url(#warmGlow)" pointerEvents="none" />
+        <rect className="dark-wash" width="900" height="680" fill="#0b1630" pointerEvents="none" />
       </svg>
 
       <div className="home-status">
-        <span className={home.lightOn ? "is-on" : ""}>灯 · {home.lightOn ? "开" : "关"}</span>
-        <span className={home.curtainOpen ? "is-on" : ""}>窗帘 · {home.curtainOpen ? "拉开" : "拉上"}</span>
-        <span className={home.speakerOn ? "is-on" : ""}>
-          音箱 · {home.playing ? "播放中" : home.speakerOn ? "待机" : "关"}
+        <span className={home.lightOn ? "is-on" : ""}>
+          <i />灯 {home.lightOn ? "亮着" : "关着"}
         </span>
+        <span className={home.curtainOpen ? "is-on" : ""}>
+          <i />
+          窗帘 {home.curtainOpen ? "拉开" : "拉上"}
+        </span>
+        <span className={home.speakerOn ? "is-on" : ""}>
+          <i />
+          音箱 {home.playing ? "播放中" : home.speakerOn ? "已开" : "关着"}
+        </span>
+      </div>
+
+      {animate ? (
+        <AnimatePresence>
+          {home.playing && (
+            <motion.div
+              className="home-now-playing"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+            >
+              {nowPlayingContent}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      ) : (
+        home.playing && <div className="home-now-playing">{nowPlayingContent}</div>
+      )}
+
+      <div className="home-notes" aria-hidden>
+        <span>♪</span>
+        <span>♫</span>
+        <span>♪</span>
       </div>
     </div>
   );

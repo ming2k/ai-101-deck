@@ -99,6 +99,17 @@ try {
         lang: document.documentElement.lang,
         h1: document.querySelectorAll("h1").length,
         unnamedControls: [...document.querySelectorAll("button, a")].filter((el) => !named(el)).length,
+        // Print and thumbnail surfaces must be still pictures, and ids must stay unique
+        // (SVG gradient ids are document-global).
+        staticHome: document.querySelectorAll(".home.is-static").length,
+        animatingParts: [...document.querySelectorAll(".home-eq i, .home-notes span, .speaker-eq rect")].filter(
+          (el) => getComputedStyle(el).animationName !== "none",
+        ).length,
+        duplicateIds: (() => {
+          const seen = new Map();
+          for (const el of document.querySelectorAll("[id]")) seen.set(el.id, (seen.get(el.id) ?? 0) + 1);
+          return [...seen.values()].filter((n) => n > 1).length;
+        })(),
         unnamedSvg: [...document.querySelectorAll("svg")].filter(
           (svg) =>
             !svg.closest('[aria-hidden="true"]') &&
@@ -117,6 +128,7 @@ try {
     );
     check(`${path} every control named`, snapshot.unnamedControls === 0, String(snapshot.unnamedControls));
     check(`${path} every svg labelled or hidden`, snapshot.unnamedSvg === 0, String(snapshot.unnamedSvg));
+    check(`${path} element ids are unique`, snapshot.duplicateIds === 0, String(snapshot.duplicateIds));
     await page.close();
     return snapshot;
   };
@@ -137,6 +149,12 @@ try {
   await visit("/present.html?presenter", "开始计时");
   const printPages = await visit("/print.html?preset=slide", "打印");
   check("print entry paginates the full sequence", printPages.pages === 28, String(printPages.pages));
+  check(
+    "print snapshot renders the home scene as a still frame",
+    printPages.staticHome > 0,
+    `${printPages.staticHome} scene(s)`,
+  );
+  check("nothing animates on the printed page", printPages.animatingParts === 0, String(printPages.animatingParts));
 
   // Interaction: deep link, keyboard paging, overview dialog, theme persistence.
   const page = await context.newPage();

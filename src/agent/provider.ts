@@ -113,12 +113,19 @@ export function clearProviderConfig() {
   }
 }
 
-/** Normalize user-provided base URL into a `/chat/completions` endpoint. */
+/**
+ * Normalize user-provided base URL into a `/chat/completions` endpoint.
+ *
+ * HTTPS only, because that is what the deployed page can actually reach: its
+ * `Content-Security-Policy` allows `connect-src 'self' https:`. Accepting `http://` here would
+ * let the user type an address the browser then silently blocks — a validation rule and the
+ * security policy have to agree.
+ */
 export function resolveCompletionsUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, "");
   if (!trimmed) throw new Error("请填写 Provider URL");
-  if (!/^https?:\/\//i.test(trimmed)) {
-    throw new Error("Provider URL 必须以 https:// 或 http:// 开头");
+  if (!/^https:\/\//i.test(trimmed)) {
+    throw new Error("Provider URL 必须用 https:// 开头（浏览器只允许直连 HTTPS 接口）");
   }
   if (/\/chat\/completions$/i.test(trimmed)) return trimmed;
   return `${trimmed}/chat/completions`;

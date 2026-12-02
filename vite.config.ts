@@ -5,6 +5,49 @@ import react from "@vitejs/plugin-react";
 import { BASE_PATH, DECK_CANONICAL } from "./site.config.mjs";
 import { handleAgentRequest, type AgentEnv } from "./server/agent-handler.ts";
 
+/** Headers that describe one connection, not the message: never forwarded through a proxy. */
+const HOP_BY_HOP = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
+
+/**
+ * Redirect `…/ai-101-deck` to `…/ai-101-deck/`.
+ *
+ * That bare form is what the QR codes on the closing slide encode. Vite's dev and preview
+ * servers only serve the slash-terminated mount, so without this the single most important URL
+ * in the deck is the only one that 404s locally — and a locally broken URL is a URL nobody
+ * notices breaking in production.
+ */
+function baseTrailingSlash(base: string): Plugin {
+  const bare = base.replace(/\/$/, "");
+  if (!bare) return { name: "deck-base-trailing-slash" };
+
+  const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const incoming = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (incoming.pathname !== bare) return next();
+    res.statusCode = 308;
+    res.setHeader("Location", `${bare}/${incoming.search}`);
+    res.end();
+  };
+
+  return {
+    name: "deck-base-trailing-slash",
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
 /**
  * Dev/preview proxy for `/api/agent`.
  *
@@ -18,16 +61,20 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
 
   const middleware = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const incoming = new URL(req.url ?? "/", "http://127.0.0.1");
-    // The built app asks for `${base}api/agent`; dev middleware sees the path verbatim,
-    // so strip the deployment prefix before matching.
+    // The built app asks for `${base}api/agent`; the dev middleware sees the path verbatim,
+    // so strip the deployment prefix before matching. Without this the request would fall
+    // through to Vite's SPA fallback and answer with HTML instead of JSON.
     const path = base !== "/" && incoming.pathname.startsWith(base)
-      ? incoming.pathname.slice(base.length - 1)
+      ? `/${incoming.pathname.slice(base.length)}`
       : incoming.pathname;
     if (path !== "/api/agent") return next();
 
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) {
-      if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(",") : String(value));
+      // A proxy must not forward hop-by-hop headers: the body is re-streamed, so the original
+      // framing (`transfer-encoding`, `connection`, …) no longer describes the request.
+      if (value === undefined || HOP_BY_HOP.has(name.toLowerCase())) continue;
+      headers.set(name, Array.isArray(value) ? value.join(",") : String(value));
     }
 
     const request = new Request(`http://127.0.0.1${incoming.pathname}${incoming.search}`, {
@@ -39,7 +86,7 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
     } as RequestInit);
 
     const response = await handleAgentRequest(request, { ...env, AGENT_RATE_LIMIT_PER_MIN: "0" }).catch(
-      // A bug in the handler must surface as a clean JSON 500, never as a hung request.
+      // A bug in the handler must surface as clean JSON, never as a hung request.
       (err: unknown) => {
         console.error("[agent-proxy] handler threw:", err);
         return new Response(JSON.stringify({ error: { message: "代理内部错误" } }), {
@@ -48,6 +95,10 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
         });
       },
     );
+
+    // The handler can answer before reading the whole body (413). Discard what is still in
+    // flight so the socket is not left half-consumed, then answer.
+    if (!req.readableEnded) req.resume();
 
     res.statusCode = response.status;
     response.headers.forEach((value, key) => res.setHeader(key, value));
@@ -60,10 +111,10 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
   return {
     name: "agent-proxy",
     configureServer(server) {
-      server.middlewares.use(middleware as never);
+      server.middlewares.use(middleware);
     },
     configurePreviewServer(server) {
-      server.middlewares.use(middleware as never);
+      server.middlewares.use(middleware);
     },
   };
 }
@@ -88,7 +139,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base,
-    plugins: [react(), agentProxy(env, base), deckMetaPlugin()],
+    plugins: [react(), baseTrailingSlash(base), agentProxy(env, base), deckMetaPlugin()],
     build: {
       // One HTML entry per scenario: each bundle carries only its own slide set.
       rollupOptions: {

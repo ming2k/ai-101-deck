@@ -8,6 +8,8 @@ Each scenario is a separate HTML entry (`src/entries/*.tsx`, built by the MPA co
 
 Paths below are relative to the deployment base — `BASE_PATH` in `site.config.mjs`, published as `/ai-101-deck/`. In dev the same base is used, so a link that works locally works in production.
 
+The bare base (`/ai-101-deck`, no trailing slash — the form the sign-off QR codes encode) is answered with a `308` to `/ai-101-deck/` by the dev and preview servers, mirroring the parent-site rewrite. Every other URL has exactly one form.
+
 | URL | Entry | `DeckMode` | Sequence | Slides | Description |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `/` | `index.html` | `web` | `WEB_SEQUENCE` | 28 | Online reader: floating HUD, selectable text, no Wake Lock unless fullscreen |

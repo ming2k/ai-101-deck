@@ -249,4 +249,30 @@ describe("upstream call", () => {
     const res = await send(oneMessage, { ...configured, OPENCODE_BASE_URL: `${upstreamUrl}/` });
     expect(res.status).toBe(200);
   });
+
+  it("refuses an oversized upstream body instead of buffering it", async () => {
+    reply = { body: JSON.stringify({ choices: [], padding: "x".repeat(1_200_000) }) };
+    const res = await send(oneMessage);
+    expect(res.status).toBe(502);
+    expect((await res.json()).error.message).toContain("过大");
+  });
+
+  it("turns a truncated upstream response into a clean error, not an exception", async () => {
+    // A provider that dies mid-body must not escape as an unhandled rejection.
+    const broken = createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-type": "application/json", "content-length": "5000" });
+      res.write('{"choices":[');
+      setTimeout(() => res.destroy(), 10);
+    });
+    await new Promise<void>((done) => broken.listen(0, "127.0.0.1", () => done()));
+    const { port } = broken.address() as AddressInfo;
+    try {
+      const res = await send(oneMessage, { ...configured, OPENCODE_BASE_URL: `http://127.0.0.1:${port}` });
+      expect(res.status).toBe(502);
+      expect((await res.json()).error.message).toBeTruthy();
+    } finally {
+      await new Promise<void>((done) => broken.close(() => done()));
+    }
+  });
 });

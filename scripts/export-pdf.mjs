@@ -15,13 +15,14 @@
  *   npm run pdf:all                       # build + export all 3 presets
  *   npm run pdf -- --no-build --preset=handout --out=~/Desktop/handout.pdf
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { PDFArray, PDFDocument, PDFHexString, PDFName, PDFNumber } from "pdf-lib";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { findChrome } from "./find-chrome.mjs";
 
 const args = process.argv.slice(2);
 const skipBuild = args.includes("--no-build");
@@ -51,31 +52,6 @@ function defaultOutPath(preset) {
 
 function resolveOut(p) {
   return resolve(p.replace(/^~(?=$|[\\/])/, homedir()));
-}
-
-function findChrome() {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-
-  const names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"];
-  const lookup = process.platform === "win32" ? "where" : "which";
-  for (const name of names) {
-    try {
-      const found = execFileSync(lookup, [name], { encoding: "utf8" }).split(/\r?\n/)[0].trim();
-      if (found) return found;
-    } catch {
-      /* try next */
-    }
-  }
-
-  const known = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ];
-  const hit = known.find((p) => existsSync(p));
-  if (hit) return hit;
-
-  throw new Error("找不到 Chrome。请安装 Chrome，或用 CHROME_PATH 指向它的可执行文件。");
 }
 
 /** Inject PDF document metadata and UTF-16BE section bookmarks (Outlines). */
@@ -149,7 +125,7 @@ try {
   const origin = server.resolvedUrls?.local?.[0]?.replace(/\/+$/, "");
   if (!origin) throw new Error("预览服务器没有返回本地地址。");
   const base = server.config.base;
-  const root = origin.endsWith(base.replace(/\/$/, "")) ? `${origin}/` : `${origin}${base}`;
+  const deckRoot = origin.endsWith(base.replace(/\/$/, "")) ? `${origin}/` : `${origin}${base}`;
 
   browser = await chromium.launch({
     executablePath: findChrome(),
@@ -160,7 +136,7 @@ try {
     const outFile = resolveOut(outArg && presetsToRun.length === 1 ? outArg : defaultOutPath(preset));
     mkdirSync(dirname(outFile), { recursive: true });
 
-    const url = new URL(`print.html?preset=${preset}`, root).href;
+    const url = new URL(`print.html?preset=${preset}`, deckRoot).href;
     const page = await browser.newPage({
       viewport: { width: 1920, height: 1080 },
       colorScheme: "light",

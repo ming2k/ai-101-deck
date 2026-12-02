@@ -116,10 +116,16 @@ server/           platform-agnostic /api/agent handler — validation, caps, rat
                   The Vite dev/preview plugin calls this same function; there is no second copy.
 api/, functions/  Vercel and Cloudflare Pages entry points
 scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
-                  generate-qr.mjs (URL → static QR path for the closing pages)
-tests/            vitest: agent-proxy contract, deployment-config/QR consistency
+                  generate-qr.mjs (URL → static QR path for the closing pages),
+                  smoke.mjs (browser smoke test), find-chrome.mjs (shared locator)
+tests/            vitest: agent-proxy contract, real dev-server behaviour, slide logic,
+                  deployment-config/QR consistency
 site.config.mjs   published origin + sub-path (build base, canonical URL, QR addresses)
+tsconfig.json     the app program (`src`, DOM + vite/client types)
+tsconfig.node.json  everything that runs in Node (`tests`, `server`, `api`, `functions`, configs)
 docs/             this framework documentation
 ```
+
+Two TypeScript programs, on purpose: Node globals are available in `tests/` and the deploy adapters but are a type error inside `src/`, so a browser module can never quietly reach for `process` or `Buffer`.
 
 Module-level responsibilities are listed in [Slides and layouts](slides-and-layouts.md#4-adding-a-slide); the reasoning behind the boundaries is in [Design decisions](decisions.md).

@@ -8,14 +8,11 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["vite/client"],
-    // `site.config.mjs` is shared with the plain-node scripts, so it stays declarative JS.
-    "allowJs": true,
-    // `vite.config.ts` imports the handler with its extension: Vite's native config loader
-    // requires it, and nothing is emitted, so the extension is harmless.
-    "allowImportingTsExtensions": true
+    "types": ["vite/client"]
   },
-  "include": ["src", "tests", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src"]
 }

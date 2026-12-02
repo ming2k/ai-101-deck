@@ -1,0 +1,24 @@
+{
+  "//": "Everything that runs in Node: build config, deploy adapters, scripts' types, and tests. Kept apart from tsconfig.json so Node globals can never leak into src/.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node", "vite/client"],
+    // `vite.config.ts` imports the handler with its extension: Vite's native config loader
+    // requires it, and nothing is emitted, so the extension is harmless.
+    "allowImportingTsExtensions": true,
+    // `site.config.mjs` is shared with the plain-Node scripts, so it stays declarative JS.
+    "allowJs": true
+  },
+  "include": ["tests", "server", "api", "functions", "vite.config.ts", "vitest.config.ts", "site.config.mjs"]
+}

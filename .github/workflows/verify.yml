@@ -6,7 +6,7 @@ on:
   pull_request:
 
 # A deploy from a red commit is the failure mode this workflow exists to prevent:
-# typecheck, the agent-proxy contract tests, and a production build all have to pass.
+# typecheck, the server + logic tests, and the browser smoke test all have to pass.
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -15,10 +15,25 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  # Rendering is a separate signal from logic: this job fails if an entry stops painting,
+  # a console error appears, or a font fails to load — none of which `tsc` or vitest can see.
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
       - run: npm run build
+      - run: npm run smoke -- --no-build

@@ -9,7 +9,7 @@ The agent slide (`agent-live`) talks to one endpoint, `/api/agent`, and **one im
 | `api/agent.ts` | `config = { runtime: "edge" }` | Vercel |
 | `functions/api/agent.ts` | `onRequest` | Cloudflare Pages |
 
-The Vite plugin is a ~30-line adapter that turns a Node request into a `Request` and calls `handleAgentRequest(request, env)`; it does not reimplement any validation. Local behaviour is therefore identical to production, including body caps, status codes, and the upstream payload — the only intentional difference is that the dev server never rate limits (`AGENT_RATE_LIMIT_PER_MIN: "0"`), so a rehearsal cannot be throttled.
+The Vite plugin is a ~30-line `async` adapter that turns a Node request into a `Request` and calls `handleAgentRequest(request, env)`; it does not reimplement any validation. Local behaviour is therefore identical to production, including body caps, status codes, and the upstream payload — the only intentional difference is that the dev server never rate limits (`AGENT_RATE_LIMIT_PER_MIN: "0"`), so a rehearsal cannot be throttled.
 
 Browser-side tools and prompts live in `src/agent/config.ts`, and the BYOK client lives in `src/agent/provider.ts`.
 
@@ -78,11 +78,14 @@ Every environment enforces the same numbers (constants at the top of `server/age
 | Request body | 120 000 bytes, counted on the wire (CJK text is 3 bytes/char) and aborted mid-stream | `413` |
 | Messages per request | 24 | `400` |
 | Upstream `max_tokens` | `2048`, fixed — never taken from the caller | — |
-| Upstream timeout | 45 s | `504` |
+| Upstream response body | 1 000 000 bytes, aborted mid-stream | `502` |
+| Upstream timeout (connect **and** body) | 45 s | `504` |
 | Methods | `GET`, `POST` | `405` + `Allow: GET, POST` |
 | Rate limit | `AGENT_RATE_LIMIT_PER_MIN` per client per minute (default 20) | `429` + `Retry-After: 60` |
 
-Client identity, in order: `cf-connecting-ip`, `x-real-ip`, `x-forwarded-for` (first hop), else a single shared `"unknown"` bucket — it fails closed rather than open. Buckets are a sliding one-minute window in module memory, evicted once the map exceeds 10 000 entries, so an attacker cycling addresses cannot grow memory without bound.
+Client identity, in order: `cf-connecting-ip`, `x-real-ip`, `x-forwarded-for` (first hop), else a single shared `"unknown"` bucket — it fails closed rather than open (tighter, never looser).
+
+This ordering assumes the platform overwrites client-supplied values, which Vercel, Cloudflare and every mainstream proxy do — they set these headers from the accepted connection. On a host that forwards the client's own copy, the limiter would be spoofable; put a platform-level rate limit in front instead. Buckets are a sliding one-minute window in module memory, evicted once the map exceeds 10 000 entries, so an attacker cycling addresses cannot grow memory without bound.
 
 What a caller may influence: `messages`, `tools`, and a `session` label. The label is forwarded as `x-opencode-session` only when it matches `[A-Za-z0-9._:-]{1,64}`; anything else becomes `"ai-101-deck-demo"`, so a header cannot be forged.
 
@@ -90,8 +93,9 @@ What a caller may never influence: the model, the token budget, the upstream URL
 
 Error bodies are always `{ "error": { "message": "…" } }`. Provider errors pass through verbatim (the UI shows them, e.g. an invalid key), but two cases are normalised so internals stay private:
 
-- Upstream unreachable or timed out → `502` / `504` with a generic message; the address and the cause go to the server log, not the response.
+- Upstream unreachable or timed out → `502` / `504` with a generic message; the address and the cause go to the server log, not the response. The timeout covers the body read too, so a provider that sends headers and then stalls is a `504`, not a hung request.
 - Upstream answered with something that is not JSON (a gateway HTML page) → `502` naming only the upstream status.
+- Upstream body over 1 MB, or cut off mid-stream → `502`; the partial bytes are discarded rather than buffered.
 
 The in-memory limiter is per instance: on a platform that runs several instances, the effective global rate is `limit × instances`. That is the intended trade-off for a stateless public demo; use platform-level rate limiting if a hard global cap is required.
 
@@ -172,7 +176,7 @@ Used when the deployment has no server key. `src/agent/provider.ts` defines five
 
 Validation before a key is accepted:
 
-- `Provider URL` must start with `http://` or `https://`; `/chat/completions` is appended unless already present.
+- `Provider URL` must start with `https://`; `/chat/completions` is appended unless already present. Plain `http://` is rejected at validation time on purpose — the deployed page's CSP allows `connect-src 'self' https:`, so an `http://` endpoint would be accepted by the form and then blocked by the browser.
 - A probe request (`max_tokens: 8`, 15 s timeout) must return HTTP 200 **and** a non-empty `choices` array; otherwise the user sees a humanized error such as an invalid-key or CORS message.
 - On success the config is stored under `ai-101-deck-agent-provider-v1` with `verified: true`, and the engine switches to `custom`.
 

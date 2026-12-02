@@ -11,15 +11,22 @@ import { QR_CODES, type QrCode } from "../assets/qr-codes";
 
 type Sign = {
   label: string;
-  /** What people type by hand when the camera will not cooperate. */
-  display: string;
   code: QrCode;
 };
 
 const SIGNS: Sign[] = [
-  { label: "更多关于我", display: "hihusky.com", code: QR_CODES.site },
-  { label: "演示文档", display: "hihusky.com/ai-101-deck", code: QR_CODES.deck },
+  { label: "更多关于我", code: QR_CODES.site },
+  { label: "演示文档", code: QR_CODES.deck },
 ];
+
+/**
+ * What people type by hand when the camera will not cooperate: the same URL the code encodes,
+ * minus the scheme. Derived rather than written out, so the printed line and the QR payload
+ * cannot drift apart — a helper that types the address under a stale code is worse than none.
+ */
+function displayUrl(url: string): string {
+  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
 
 /** Two modules of quiet zone on each side — the minimum a camera needs around a code. */
 const QUIET = 2;
@@ -50,7 +57,7 @@ export function QrSign() {
           <QrPlate code={sign.code} label={sign.label} />
           <figcaption className="qrsign-copy">
             <b className="qrsign-label">{sign.label}</b>
-            <code className="qrsign-url">{sign.display}</code>
+            <code className="qrsign-url">{displayUrl(sign.code.url)}</code>
           </figcaption>
         </figure>
       ))}

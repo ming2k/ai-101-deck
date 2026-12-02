@@ -22,6 +22,7 @@ const DEFAULT_MODEL = "deepseek-v4.1-flash";
 const DEFAULT_RATE_LIMIT_PER_MIN = 20;
 
 const MAX_BODY_BYTES = 120_000;
+const MAX_UPSTREAM_BYTES = 1_000_000;
 const MAX_MESSAGES = 24;
 const MAX_TOKENS = 2048;
 const UPSTREAM_TIMEOUT_MS = 45_000;
@@ -87,15 +88,14 @@ function allow(ip: string, limitPerMin: number, now = Date.now()): boolean {
 
 type BodyResult = { ok: true; text: string } | { ok: false; response: Response };
 
-/** Read at most `cap` bytes, aborting mid-stream instead of buffering an unbounded body. */
-async function readCappedBody(request: Request, cap: number): Promise<BodyResult> {
-  const declared = Number(request.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > cap) {
-    return { ok: false, response: fail(413, "请求体过大") };
-  }
-  if (!request.body) return { ok: true, text: "" };
+/** Thrown by the capped reader; each caller maps it to its own message. */
+class PayloadTooLarge extends Error {}
 
-  const reader = request.body.getReader();
+/** Decode a body stream to text, refusing to grow past `cap` bytes. */
+async function readCapped(stream: ReadableStream<Uint8Array> | null, cap: number): Promise<string> {
+  if (!stream) return "";
+
+  const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
   let bytes = 0;
@@ -106,14 +106,28 @@ async function readCappedBody(request: Request, cap: number): Promise<BodyResult
       bytes += value.byteLength;
       if (bytes > cap) {
         await reader.cancel().catch(() => {});
-        return { ok: false, response: fail(413, "请求体过大") };
+        throw new PayloadTooLarge();
       }
       text += decoder.decode(value, { stream: true });
     }
   } finally {
     reader.releaseLock();
   }
-  return { ok: true, text: text + decoder.decode() };
+  return text + decoder.decode();
+}
+
+/** The request side: a body over the cap is the caller's fault, so it is a 413. */
+async function readCappedBody(request: Request, cap: number): Promise<BodyResult> {
+  const declared = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > cap) {
+    return { ok: false, response: fail(413, "请求体过大") };
+  }
+  try {
+    return { ok: true, text: await readCapped(request.body, cap) };
+  } catch (err) {
+    if (err instanceof PayloadTooLarge) return { ok: false, response: fail(413, "请求体过大") };
+    throw err;
+  }
 }
 
 export async function handleAgentRequest(request: Request, env: AgentEnv): Promise<Response> {
@@ -191,7 +205,22 @@ export async function handleAgentRequest(request: Request, env: AgentEnv): Promi
       : fail(502, "模型服务暂时不可用，请稍后再试");
   }
 
-  const text = await upstream.text();
+  // The body read can also time out or be cut off: a completion is not done until the bytes
+  // are in hand, so both joins of the exchange share one error boundary.
+  let text: string;
+  try {
+    text = await readCapped(upstream.body, MAX_UPSTREAM_BYTES);
+  } catch (err) {
+    if (err instanceof PayloadTooLarge) {
+      console.error("[agent] upstream body exceeded", MAX_UPSTREAM_BYTES, "bytes");
+      return fail(502, "模型返回的内容过大");
+    }
+    const timedOut = (err as Error).name === "TimeoutError";
+    console.error("[agent] upstream body read failed:", err);
+    return timedOut
+      ? fail(504, "模型响应超时，请稍后再试")
+      : fail(502, "模型服务暂时不可用，请稍后再试");
+  }
 
   // Only well-formed JSON crosses the boundary; a gateway HTML page must not reach the client
   // dressed up as an API answer.

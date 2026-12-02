@@ -9,7 +9,7 @@
 | [Architecture](architecture.md) | Fixed canvas, shells, scenarios, render surfaces, sync bus, asset resolution, agent tiers, PDF export, accessibility, source tree |
 | [Slides and layouts](slides-and-layouts.md) | `SlideDef` / `Section` types, step semantics, catalog and per-scenario sequences, the seven layout components, adding a slide |
 | [Controls and URLs](controls-and-urls.md) | Entries and their URL contract, keyboard tables, key filtering, touch gestures, hash routing, cross-window sync, persisted browser state |
-| [Agent API and tools](agent-api-and-tools.md) | `/api/agent` contract, implementation differences, home state, the five tools, runtime engines, BYOK validation |
+| [Agent API and tools](agent-api-and-tools.md) | `/api/agent` contract, one implementation for all hosts, limits and abuse control, home state, the five tools, runtime engines, BYOK validation |
 | [Design decisions](decisions.md) | Why the canvas, composition model, agent tiers, and PDF presets are the way they are |
 
 ## Reading order
@@ -23,3 +23,4 @@
 
 - Code paths, identifiers, and URL parameters are written as `code`. Chinese strings appear only where they are literal product copy shown on screen or returned by the API.
 - Links are relative and repository-internal; nothing here points at machine-specific paths.
+- Claims about behaviour are covered by `tests/`: `agent-handler` (proxy contract), `dev-server` (real Vite server, base prefix, SPA fallback), `deck-logic` (composition, routing, offline planner), `provider` (BYOK validation), `deploy-config` (`vercel.json`, CSP, Node pinning), `site-config` (published URL vs baked QR codes). `npm run smoke` adds the browser-level pass.

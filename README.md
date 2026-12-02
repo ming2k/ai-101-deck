@@ -12,7 +12,9 @@ npm run dev                        # one dev server, all three entries (HMR, /ap
 npm run dev:web                    # …opening the reading entry
 npm run dev:present                # …opening the talk entry
 npm run dev:print                  # …opening the print view
-npm test                           # agent-proxy contract + deployment-config tests
+npm test                           # proxy contract, dev server, slide + provider logic, deploy config
+npm run smoke                      # build + drive a real browser over the three entries
+npm run verify                     # typecheck + tests + smoke — the same gates CI runs
 npm run typecheck                  # tsc, no emit
 npm run build && npm run preview   # the real talk: fonts, images, audio bundled, works offline
 npm run pdf                        # 16:9 digital PDF (with section bookmarks)
@@ -134,12 +136,21 @@ Copy `.env.example` to `.env.local` (git-ignored). Everything except the build-t
 
 The deck is published at a **sub-path** of a parent site — `https://hihusky.com/ai-101-deck/` — and `site.config.mjs` is the only place that address is written down.
 
-- **Contract**: a build with the default base emits absolute asset URLs under `/ai-101-deck/`, so the parent must forward `/ai-101-deck/:path*` to this deployment **with the prefix stripped**, and must keep `/ai-101-deck` (no trailing slash) working — the printed QR codes use that exact form. On Vercel, in the parent project: `{ "source": "/ai-101-deck/:path*", "destination": "https://<this-deployment>/:path*" }`.
+- **Contract**: a build with the default base emits absolute asset URLs under `/ai-101-deck/`, so the parent must forward the prefix to this deployment **with it stripped**. Two rules are required, not one — the printed QR codes use the bare form, which `/ai-101-deck/:path*` does not match. In the parent Vercel project:
+
+  ```json
+  { "rewrites": [
+    { "source": "/ai-101-deck",         "destination": "https://<this-deployment>/" },
+    { "source": "/ai-101-deck/:path*",  "destination": "https://<this-deployment>/:path*" }
+  ] }
+  ```
+
+  Both the dev server and this build answer the bare form with a `308` to the slash-terminated mount (`vite.config.ts`, `baseTrailingSlash`), so the QR URL is exercised locally instead of only in production.
 - **Vercel**: `api/agent.ts` (edge runtime), `installCommand: npm ci`, cache and security headers in `vercel.json` (including a CSP that still permits BYOK to any HTTPS provider). `dist/` is the deployment output.
 - **Cloudflare Pages**: `functions/api/agent.ts` uses the same handler.
 - **Static hosting without a proxy**: upload `dist/` and set `VITE_BASE=/…/` to the real path. The agent slide then runs on BYOK or the offline demo; nothing else breaks.
 - **Required secret**: set `OPENCODE_API_KEY` (plus the optional `OPENCODE_BASE_URL`, `OPENCODE_MODEL`, `AGENT_RATE_LIMIT_PER_MIN`) in the platform dashboard — never in the repo.
-- **CI**: `.github/workflows/verify.yml` runs `npm ci && npm run typecheck && npm test && npm run build` on every push and pull request.
+- **CI**: `.github/workflows/verify.yml` runs two jobs on every push and pull request — `verify` (`npm ci && npm run typecheck && npm test`) and `smoke` (`npm run build && npm run smoke -- --no-build`, a real browser against the built site). Node comes from `.nvmrc`.
 
 Endpoint contract, limits, and the five home tools: [Agent API and tools](docs/agent-api-and-tools.md).
 
@@ -177,7 +188,7 @@ src/
 server/           platform-agnostic /api/agent handler (the only implementation)
 api/, functions/  Vercel and Cloudflare Pages entry points
 scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
-                  generate-qr.mjs (URL → static QR path)
+                  generate-qr.mjs (URL → static QR path), smoke.mjs (browser smoke test)
 tests/            agent-proxy contract tests, deployment-config assertions (vitest)
 .github/          CI: typecheck, tests, build on every push and pull request
 ```

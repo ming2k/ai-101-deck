@@ -21,5 +21,14 @@ export const DECK_URL = `${SITE_ORIGIN}${BASE_PATH.replace(/\/$/, "")}`;
 /** Canonical form for `<link rel="canonical">` / `og:url`. */
 export const DECK_CANONICAL = `${DECK_URL}/`;
 
+/**
+ * Social preview card, baked from the deck's own title slide by `npm run og`.
+ *
+ * Absolute, because a scraper resolves `og:image` against its own document, not against the
+ * page it came from; and derived from the mount path so a moved deck cannot keep advertising
+ * the old one.
+ */
+export const DECK_OG_IMAGE = `${DECK_CANONICAL}images/og-card.png`;
+
 /** The speaker's personal site, paired with the deck in the closing QR pair. */
 export const PERSONAL_URL = `${SITE_ORIGIN}/`;

@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { type AgentEnv, handleAgentRequest } from "./server/agent-handler.ts";
-import { BASE_PATH, DECK_CANONICAL } from "./site.config.mjs";
+import { BASE_PATH, DECK_CANONICAL, DECK_OG_IMAGE } from "./site.config.mjs";
 
 /** Headers that describe one connection, not the message: never forwarded through a proxy. */
 const HOP_BY_HOP = new Set([
@@ -128,11 +128,21 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
 }
 
 /**
- * Fill the deployment-dependent `%DECK_*%` tokens in the HTML entries from `site.config.mjs`,
- * so canonical/OG URLs cannot drift from the QR codes and the asset base.
+ * Deployment-dependent placeholders in the HTML entries, filled at build time from
+ * `site.config.mjs`, so canonical/OG URLs cannot drift from the QR codes and the asset base.
+ *
+ * Exported so a test can prove every `%DECK_*%` token that appears in an entry is one of
+ * these: a typo would otherwise ship as a literal `%DECK_…%` in a meta tag nobody looks at.
  */
+export function deckMetaTokens(): Record<string, string> {
+  return {
+    "%DECK_CANONICAL%": DECK_CANONICAL,
+    "%DECK_OG_IMAGE%": DECK_OG_IMAGE,
+  };
+}
+
 function deckMetaPlugin(): Plugin {
-  const tokens: Record<string, string> = { "%DECK_CANONICAL%": DECK_CANONICAL };
+  const tokens = deckMetaTokens();
   return {
     name: "deck-meta",
     transformIndexHtml(html) {

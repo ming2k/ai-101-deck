@@ -23,6 +23,7 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "qr": "node scripts/generate-qr.mjs",
+    "og": "node scripts/generate-og.mjs",
     "pdf": "node scripts/export-pdf.mjs --preset=slide",
     "pdf:paper": "node scripts/export-pdf.mjs --preset=paper",
     "pdf:handout": "node scripts/export-pdf.mjs --preset=handout",

@@ -1,7 +1,5 @@
-import { AnimatePresence, motion } from "motion/react";
-import { useContext, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { StepContext } from "../deck/Reveal";
-import { ToolIcon, type ToolIconName } from "./ToolIcon";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { assetUrl, useRenderSurface } from "../deck/mode";
 import {
   EXAMPLES,
   INITIAL_HOME,
@@ -11,9 +9,23 @@ import {
   homeBrief,
   type HomeState,
 } from "./config";
+import {
+  PROVIDER_PRESETS,
+  callCustomProvider,
+  clearProviderConfig,
+  defaultProviderConfig,
+  loadProviderConfig,
+  probeServerAgent,
+  saveProviderConfig,
+  verifyProviderConfig,
+  type CustomProviderConfig,
+  type ProviderPresetId,
+} from "./provider";
+import { planReplay, type ReplayLogEntry } from "./replay";
+import { HomeScene, LogLine } from "./HomeScene";
 
 /* ── The agent loop ─────────────────────────────────────────
-   1. send prompt + history + tools to the model
+   1. send prompt + history + tools to server proxy / BYOK provider / replay
    2. if it asks for tools: run them here, send results back, repeat
    3. if it answers in words: done                                  */
 
@@ -25,19 +37,13 @@ type ChatMsg = {
   reasoning_content?: string;
 };
 
-type LogEntry =
-  | { kind: "user"; text: string }
-  | { kind: "round"; n: number }
-  | { kind: "reason"; text: string }
-  | { kind: "act"; icon: ToolIconName; title: string; detail: string; ok: boolean }
-  | { kind: "observe"; text: string }
-  | { kind: "reply"; text: string }
-  | { kind: "error"; text: string };
+type LogEntry = ReplayLogEntry;
+type EngineMode = "probing" | "server" | "custom" | "setup" | "replay";
 
 const MAX_ROUNDS = 6;
 const newSession = () => `ai-101-deck-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const MUSIC = "/music/nobody-knows.mp3";
+const MUSIC = assetUrl("/music/nobody-knows.mp3");
 
 function argSummary(name: string, args: Record<string, unknown>) {
   switch (name) {
@@ -50,11 +56,31 @@ function argSummary(name: string, args: Record<string, unknown>) {
   }
 }
 
-/* ── Slide 3: the live demo ────────────────────────────────── */
+/* ── Dedicated static print slide for the print channel ───── */
+
+
+/* ── Live / BYOK / Replay interactive agent demo ──────────── */
 
 export function AgentDemo() {
-  // Thumbnails (overview grid) get a static picture, not a second live agent.
-  const isThumb = useContext(StepContext) === Infinity;
+  const surface = useRenderSurface();
+  const isStatic = surface !== "live";
+
+  const [serverReady, setServerReady] = useState(false);
+  const [serverModel, setServerModel] = useState<string | undefined>(undefined);
+  const [engine, setEngine] = useState<EngineMode>(() => {
+    if (isStatic) return "replay";
+    const saved = loadProviderConfig();
+    return saved.verified ? "custom" : "probing";
+  });
+
+  // BYOK provider config (DeepSeek preset by default)
+  const [provider, setProvider] = useState<CustomProviderConfig>(() => loadProviderConfig());
+  const [draft, setDraft] = useState<CustomProviderConfig>(() => loadProviderConfig());
+  const [showKey, setShowKey] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [verifyFeedback, setVerifyFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
   const [home, setHome] = useState<HomeState>(INITIAL_HOME);
   const homeRef = useRef<HomeState>(INITIAL_HOME);
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -68,31 +94,58 @@ export function AgentDemo() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUnlocked = useRef(false);
 
+  // Probe server `/api/agent` availability once on live mount.
   useEffect(() => {
-    if (isThumb) return;
+    if (isStatic) return;
+    let alive = true;
+    void probeServerAgent().then((res) => {
+      if (!alive) return;
+      setServerReady(res.configured);
+      setServerModel(res.model);
+      if (res.configured) {
+        setEngine((cur) => (cur === "probing" || cur === "setup" ? "server" : cur));
+      } else {
+        const saved = loadProviderConfig();
+        setEngine((cur) => (cur === "probing" ? (saved.verified ? "custom" : "setup") : cur));
+      }
+    });
+    return () => { alive = false; };
+  }, [isStatic]);
+
+  useEffect(() => {
+    if (isStatic) return;
     const audio = new Audio(MUSIC);
     audio.loop = true;
     audio.preload = "auto";
     audio.volume = 0.55;
     audioRef.current = audio;
+
+    const onFirstGesture = () => unlockAudio();
+    window.addEventListener("pointerdown", onFirstGesture, { once: true });
+    window.addEventListener("keydown", onFirstGesture, { once: true });
+
     return () => {
+      window.removeEventListener("pointerdown", onFirstGesture);
+      window.removeEventListener("keydown", onFirstGesture);
       audio.pause();
       audioRef.current = null;
     };
-  }, [isThumb]);
+  }, [isStatic]);
 
-  useEffect(() => { logEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [log, busy]);
+  useEffect(() => {
+    if (!isStatic) {
+      logEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+    }
+  }, [log, busy, isStatic]);
 
   const push = (e: LogEntry) => setLog((l) => [...l, e]);
 
-  /** Update both the ref (for the next prompt) and React state (for the picture). */
   function setHomeNow(fn: (h: HomeState) => HomeState) {
     const next = fn(homeRef.current);
     homeRef.current = next;
     setHome(next);
   }
 
-  /** Browsers only allow audio after a real tap/click. Unlock it on the first one. */
   function unlockAudio() {
     const a = audioRef.current;
     if (!a || audioUnlocked.current || !a.paused) return;
@@ -101,6 +154,63 @@ export function AgentDemo() {
     a.play()
       .then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
       .catch(() => { a.muted = false; audioUnlocked.current = false; });
+  }
+
+  function pickPreset(id: ProviderPresetId) {
+    const preset = PROVIDER_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setVerifyFeedback(null);
+    setDraft((prev) => ({
+      ...prev,
+      presetId: id,
+      baseUrl: id === "custom" ? prev.baseUrl : preset.baseUrl,
+      model: id === "custom" ? prev.model : preset.model,
+      verified: false,
+    }));
+  }
+
+  async function handleVerifyAndActivate() {
+    setVerifying(true);
+    setVerifyFeedback(null);
+    const candidate: CustomProviderConfig = {
+      ...draft,
+      baseUrl: draft.baseUrl.trim(),
+      apiKey: draft.apiKey.trim(),
+      model: draft.model.trim(),
+      verified: false,
+    };
+
+    const res = await verifyProviderConfig(candidate);
+    setVerifying(false);
+
+    if (!res.ok) {
+      setVerifyFeedback({ kind: "err", text: res.message });
+      return;
+    }
+
+    const verifiedCfg: CustomProviderConfig = { ...candidate, verified: true };
+    saveProviderConfig(verifiedCfg);
+    setProvider(verifiedCfg);
+    setDraft(verifiedCfg);
+    setVerifyFeedback({ kind: "ok", text: `验证通过（${res.latencyMs}ms），已启用 ${verifiedCfg.model}` });
+    setEngine("custom");
+    setConfigOpen(false);
+    history.current = [];
+    session.current = newSession();
+  }
+
+  function handleClearKey() {
+    clearProviderConfig();
+    const fresh = defaultProviderConfig();
+    setProvider(fresh);
+    setDraft(fresh);
+    setVerifyFeedback(null);
+    if (serverReady) {
+      setEngine("server");
+      setConfigOpen(false);
+    } else {
+      setEngine("setup");
+    }
   }
 
   async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
@@ -156,33 +266,78 @@ export function AgentDemo() {
     }
   }
 
+  async function runReplay(q: string) {
+    await sleep(360);
+    const plan = planReplay(q, homeRef.current, toolsOn);
+    push({ kind: "round", n: 1 });
+    push({ kind: "reason", text: plan.reason });
+    await sleep(360);
+    const results: string[] = [];
+    for (const call of plan.calls) {
+      const def = TOOLS.find((t) => t.name === call.name);
+      push({
+        kind: "act",
+        icon: def?.icon ?? "tool",
+        title: def?.title ?? call.name,
+        detail: argSummary(call.name, call.args),
+        ok: !!def,
+      });
+      const result = await runTool(call.name, call.args);
+      results.push(result);
+      push({ kind: "observe", text: result });
+      await sleep(480);
+    }
+    push({ kind: "reply", text: plan.reply(results, homeRef.current) });
+  }
+
+  async function requestModel(messages: ChatMsg[]) {
+    const tools = toolsOn ? TOOL_SCHEMAS : undefined;
+    if (engine === "custom") {
+      return callCustomProvider(provider, { messages, tools });
+    }
+    const r = await fetch(assetUrl("/api/agent"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session: session.current, messages, tools }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data?.error?.message ?? `HTTP ${r.status}`);
+    return data;
+  }
+
   async function run(text: string) {
     const q = text.trim();
-    if (!q || busy || isThumb) return;
+    if (!q || busy || isStatic) return;
+    if (engine === "setup" || engine === "probing") {
+      setConfigOpen(true);
+      return;
+    }
+
     unlockAudio();
     setInput("");
     setBusy(true);
     push({ kind: "user", text: q });
+
+    if (engine === "replay") {
+      try {
+        await runReplay(q);
+      } finally {
+        setBusy(false);
+        inputRef.current?.focus();
+      }
+      return;
+    }
+
     const before = history.current.length;
     history.current.push({ role: "user", content: q });
 
     let answered = false;
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const r = await fetch("/api/agent", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            session: session.current,
-            messages: [
-              { role: "system", content: `${SYSTEM_PROMPT}\n\n${homeBrief(homeRef.current)}` },
-              ...history.current,
-            ],
-            tools: toolsOn ? TOOL_SCHEMAS : undefined,
-          }),
-        });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data?.error?.message ?? `HTTP ${r.status}`);
+        const data = await requestModel([
+          { role: "system", content: `${SYSTEM_PROMPT}\n\n${homeBrief(homeRef.current)}` },
+          ...history.current,
+        ]);
         const msg: ChatMsg = data.choices?.[0]?.message;
         if (!msg) throw new Error("模型没有返回内容");
         history.current.push(msg);
@@ -206,7 +361,7 @@ export function AgentDemo() {
             const result = def ? await runTool(call.function.name, args) : `没有这个工具：${call.function.name}`;
             push({ kind: "observe", text: result });
             history.current.push({ role: "tool", tool_call_id: call.id, content: result });
-            await sleep(500); // let the audience see each step land
+            await sleep(500);
           }
           continue;
         }
@@ -217,9 +372,8 @@ export function AgentDemo() {
       }
       if (!answered) push({ kind: "error", text: `已经跑了 ${MAX_ROUNDS} 轮还没结束，点「重来」再试一次。` });
     } catch (err) {
-      push({ kind: "error", text: (err as Error).message });
-      // Drop the failed turn so the next try starts clean.
       history.current = history.current.slice(0, before);
+      push({ kind: "error", text: (err as Error).message });
     } finally {
       setBusy(false);
       inputRef.current?.focus();
@@ -236,11 +390,21 @@ export function AgentDemo() {
     session.current = newSession();
   }
 
-  // Keep taps and swipes inside the panel from turning the slide.
   const stop = (e: PointerEvent) => {
     e.stopPropagation();
     unlockAudio();
   };
+
+  const showSetupForm = !isStatic && (engine === "setup" || configOpen);
+  const currentPreset = PROVIDER_PRESETS.find((p) => p.id === draft.presetId) ?? PROVIDER_PRESETS[0];
+
+  const statusBadge = (() => {
+    if (engine === "server") return { cls: "is-live", label: serverModel ? `服务端 · ${serverModel}` : "服务端模型" };
+    if (engine === "custom") return { cls: "is-live", label: provider.model || "自定义模型" };
+    if (engine === "replay") return { cls: "is-replay", label: "离线演示" };
+    if (engine === "probing") return { cls: "", label: "检测环境中…" };
+    return { cls: "is-warn", label: "请配置 Key" };
+  })();
 
   return (
     <div className="layout layout-agent">
@@ -266,294 +430,229 @@ export function AgentDemo() {
               <button
                 className={`agent-switch ${toolsOn ? "is-on" : ""}`}
                 onClick={() => setToolsOn((v) => !v)}
-                disabled={isThumb}
+                disabled={isStatic}
                 title="关掉工具，看看只有提示词会怎样"
               >
                 <i />工具 {toolsOn ? "已接上" : "已拔掉"}
               </button>
-              <span className="agent-toolcount">上下文里注入 {TOOLS.length} 个工具</span>
+              <span className="agent-toolcount">{TOOLS.length} 个工具</span>
             </div>
-            <button className="agent-reset" onClick={reset} disabled={isThumb || busy}>重来</button>
+            <div className="agent-toolbar-right">
+              <button
+                type="button"
+                className={`agent-engine-btn ${statusBadge.cls}`}
+                onClick={() => {
+                  setVerifyFeedback(null);
+                  setConfigOpen((v) => !v);
+                }}
+                disabled={isStatic || busy}
+                title="配置模型 Provider URL、API Key 与 Model，或切换离线演示"
+              >
+                <i className="agent-status-dot" />
+                {statusBadge.label}
+              </button>
+              <button className="agent-reset" onClick={reset} disabled={isStatic || busy}>重来</button>
+            </div>
           </div>
 
-          <div className="agent-log">
-            {log.length === 0 && (
-              <div className="agent-empty">
-                <b>对家说一句话</b>
-                <span>比如：「把窗帘拉开，放一首 Nobody Knows」</span>
-                <div className="agent-empty-loop">
-                  <span>REASON 想</span><i>→</i>
-                  <span>ACT 做</span><i>→</i>
-                  <span>OBSERVE 看</span><i>↺</i>
+          {showSetupForm ? (
+            <div className="agent-setup">
+              <div className="agent-setup-head">
+                <div>
+                  <h3>接入真实大模型</h3>
+                  <p>
+                    {serverReady
+                      ? "当前环境已配置服务端模型，你也可以改用自己的 API Key。"
+                      : "当前环境未配置服务端 Key。输入你的 Key 并通过检测后即可现场体验真实 Agent。"}
+                  </p>
                 </div>
+                {engine !== "setup" && (
+                  <button type="button" className="agent-setup-close" onClick={() => setConfigOpen(false)}>
+                    返回对话
+                  </button>
+                )}
               </div>
-            )}
-            {log.map((e, i) => <LogLine key={i} e={e} />)}
-            {busy && <p className="agent-busy"><span />模型正在想下一步</p>}
-            <div ref={logEnd} />
-          </div>
 
-          <div className="agent-examples">
-            {EXAMPLES.map((ex) => (
-              <button key={ex} onClick={() => run(ex)} disabled={isThumb || busy}>{ex}</button>
-            ))}
-          </div>
-          <form
-            className="agent-input"
-            onSubmit={(e) => { e.preventDefault(); run(input); }}
-          >
-            <input
-              ref={inputRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") e.currentTarget.blur(); // hand the keyboard back to the deck
-                if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault(); // Chinese IME
-              }}
-              placeholder="对家说一句话…"
-              disabled={isThumb}
-              tabIndex={isThumb ? -1 : 0}
-            />
-            <button type="submit" disabled={isThumb || busy || !input.trim()}>发送</button>
-          </form>
+              <div className="agent-preset-row" role="tablist" aria-label="模型预设">
+                {PROVIDER_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={draft.presetId === p.id}
+                    className={draft.presetId === p.id ? "is-active" : ""}
+                    onClick={() => pickPreset(p.id)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <form
+                className="agent-setup-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleVerifyAndActivate();
+                }}
+              >
+                <label className="agent-field">
+                  <span>API Key</span>
+                  <div className="agent-key-wrap">
+                    <input
+                      type={showKey ? "text" : "password"}
+                      value={draft.apiKey}
+                      onChange={(e) => {
+                        setDraft((d) => ({ ...d, apiKey: e.target.value, verified: false }));
+                        setVerifyFeedback(null);
+                      }}
+                      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}
+                      placeholder={currentPreset.keyPlaceholder}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <button
+                      type="button"
+                      className="agent-key-toggle"
+                      onClick={() => setShowKey((s) => !s)}
+                    >
+                      {showKey ? "隐藏" : "显示"}
+                    </button>
+                  </div>
+                </label>
+
+                <div className="agent-field-grid">
+                  <label className="agent-field">
+                    <span>Provider URL（OpenAI 兼容）</span>
+                    <input
+                      type="url"
+                      value={draft.baseUrl}
+                      onChange={(e) => {
+                        setDraft((d) => ({ ...d, baseUrl: e.target.value, verified: false }));
+                        setVerifyFeedback(null);
+                      }}
+                      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}
+                      placeholder="https://api.deepseek.com/v1"
+                      spellCheck={false}
+                    />
+                  </label>
+
+                  <label className="agent-field">
+                    <span>Model</span>
+                    <input
+                      type="text"
+                      value={draft.model}
+                      onChange={(e) => {
+                        setDraft((d) => ({ ...d, model: e.target.value, verified: false }));
+                        setVerifyFeedback(null);
+                      }}
+                      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}
+                      placeholder="deepseek-chat"
+                      spellCheck={false}
+                    />
+                  </label>
+                </div>
+
+                <p className="agent-setup-hint">
+                  {currentPreset.docHint} · Key 仅保存在当前浏览器本地，不会上传到第三方服务器。
+                </p>
+
+                {verifyFeedback && (
+                  <p className={`agent-verify-msg ${verifyFeedback.kind === "ok" ? "is-ok" : "is-err"}`}>
+                    {verifyFeedback.text}
+                  </p>
+                )}
+
+                <div className="agent-setup-actions">
+                  <button type="submit" className="agent-verify-btn" disabled={verifying}>
+                    {verifying ? "正在检测 Key 可用性…" : "检测并启用"}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="agent-secondary-btn"
+                    onClick={() => {
+                      setEngine("replay");
+                      setConfigOpen(false);
+                    }}
+                    disabled={verifying}
+                  >
+                    先用离线演示体验
+                  </button>
+
+                  {serverReady && engine !== "server" && (
+                    <button
+                      type="button"
+                      className="agent-link-btn"
+                      onClick={() => {
+                        setEngine("server");
+                        setConfigOpen(false);
+                      }}
+                    >
+                      切回服务端模型
+                    </button>
+                  )}
+
+                  {provider.apiKey && (
+                    <button
+                      type="button"
+                      className="agent-link-btn is-danger"
+                      onClick={handleClearKey}
+                    >
+                      清除本地 Key
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
+          ) : (
+            <>
+              <div className="agent-log">
+                {log.length === 0 && (
+                  <div className="agent-empty">
+                    <b>对家说一句话</b>
+                    <span>比如：「把窗帘拉开，放一首 Nobody Knows」</span>
+                    <div className="agent-empty-loop">
+                      <span>REASON 想</span><i>→</i>
+                      <span>ACT 做</span><i>→</i>
+                      <span>OBSERVE 看</span><i>↺</i>
+                    </div>
+                  </div>
+                )}
+                {log.map((e, i) => <LogLine key={i} e={e} animate={!isStatic} />)}
+                {busy && <p className="agent-busy"><span />模型正在想下一步</p>}
+                <div ref={logEnd} />
+              </div>
+
+              <div className="agent-examples">
+                {EXAMPLES.map((ex) => (
+                  <button key={ex} onClick={() => run(ex)} disabled={isStatic || busy || engine === "probing"}>
+                    {ex}
+                  </button>
+                ))}
+              </div>
+              <form
+                className="agent-input"
+                onSubmit={(e) => { e.preventDefault(); run(input); }}
+              >
+                <input
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") e.currentTarget.blur();
+                    if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault();
+                  }}
+                  placeholder={engine === "replay" ? "输入指令体验离线演示…" : "对家说一句话…"}
+                  disabled={isStatic || engine === "probing"}
+                  tabIndex={isStatic ? -1 : 0}
+                />
+                <button type="submit" disabled={isStatic || busy || !input.trim() || engine === "probing"}>
+                  发送
+                </button>
+              </form>
+            </>
+          )}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function LogLine({ e }: { e: LogEntry }) {
-  let body: ReactNode;
-  switch (e.kind) {
-    case "user":
-      body = <p className="log-user">{e.text}</p>;
-      break;
-    case "round":
-      body = <div className="trace-round"><span>ROUND {String(e.n).padStart(2, "0")}</span><i /></div>;
-      break;
-    case "reason":
-      body = (
-        <div className="trace-block trace-reason">
-          <span className="trace-label">REASON · 想</span>
-          <p>{e.text}</p>
-        </div>
-      );
-      break;
-    case "act":
-      body = (
-        <div className={`trace-block trace-act ${e.ok ? "" : "is-bad"}`}>
-          <span className="trace-label">ACT · 做</span>
-          <div className="trace-tool">
-            <span className="trace-tool-icon"><ToolIcon name={e.icon} size={18} /></span>
-            <b>{e.title}</b>
-            <code>{e.detail}</code>
-          </div>
-        </div>
-      );
-      break;
-    case "observe":
-      body = (
-        <div className="trace-block trace-observe">
-          <span className="trace-label">OBSERVE · 看</span>
-          <p>{e.text}</p>
-        </div>
-      );
-      break;
-    case "reply":
-      body = <p className="log-reply">{e.text}</p>;
-      break;
-    case "error":
-      body = <p className="log-error">出错了：{e.text}</p>;
-      break;
-  }
-  return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-      {body}
-    </motion.div>
-  );
-}
-
-/* ── The cozy home ─────────────────────────────────────────── */
-
-function HomeScene({ home }: { home: HomeState }) {
-  const cls = [
-    "home",
-    home.lightOn ? "is-lit" : "is-dark",
-    home.curtainOpen ? "curtains-open" : "curtains-closed",
-    home.speakerOn ? "speaker-on" : "",
-    home.playing ? "is-playing" : "",
-  ].join(" ");
-
-  return (
-    <div className={cls}>
-      <svg className="home-svg" viewBox="0 0 900 680" role="img" aria-label="一个有灯、窗帘和音箱的温馨客厅">
-        <defs>
-          <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#eadbc7" />
-            <stop offset="100%" stopColor="#d8c3a8" />
-          </linearGradient>
-          <linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#b98a60" />
-            <stop offset="100%" stopColor="#946843" />
-          </linearGradient>
-          <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7a9ec9" />
-            <stop offset="48%" stopColor="#f2b47e" />
-            <stop offset="100%" stopColor="#f8d9a6" />
-          </linearGradient>
-          <linearGradient id="curtainGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#c99a6b" />
-            <stop offset="28%" stopColor="#e0b98d" />
-            <stop offset="52%" stopColor="#c89363" />
-            <stop offset="76%" stopColor="#e4c19a" />
-            <stop offset="100%" stopColor="#c69060" />
-          </linearGradient>
-          <radialGradient id="warmGlow" cx="50%" cy="38%" r="62%">
-            <stop offset="0%" stopColor="#ffc56d" stopOpacity="0.45" />
-            <stop offset="55%" stopColor="#ffc56d" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="#ffc56d" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="bulbGlow">
-            <stop offset="0%" stopColor="#ffe4a8" stopOpacity="0.9" />
-            <stop offset="45%" stopColor="#ffcb70" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#ffcb70" stopOpacity="0" />
-          </radialGradient>
-          <filter id="softGlow" x="-200%" y="-200%" width="500%" height="500%">
-            <feGaussianBlur stdDeviation="12" />
-          </filter>
-        </defs>
-
-        {/* wall + floor */}
-        <rect width="900" height="510" fill="url(#wallGrad)" />
-        <rect y="510" width="900" height="170" fill="url(#floorGrad)" />
-        {[538, 574, 610, 646].map((y) => (
-          <line key={y} x1="0" y1={y} x2="900" y2={y} stroke="#7d5536" strokeOpacity="0.28" strokeWidth="2" />
-        ))}
-
-        {/* window */}
-        <g className="window">
-          <rect x="76" y="72" width="348" height="326" rx="5" fill="#6f5136" />
-          <rect x="84" y="80" width="332" height="310" fill="url(#skyGrad)" />
-          <circle cx="348" cy="158" r="34" fill="#fff2c9" opacity="0.92" />
-          <path d="M84 330 Q180 282 270 326 T416 312 V390 H84 Z" fill="#b98a6f" opacity="0.62" />
-          <path d="M84 354 Q196 314 306 352 T416 340 V390 H84 Z" fill="#876a55" opacity="0.64" />
-          <path d="M120 132 q14 -10 28 0 M152 126 q12 -8 24 0" fill="none" stroke="#5c5349" strokeWidth="3" strokeLinecap="round" opacity="0.5" />
-          <rect x="242" y="80" width="12" height="310" fill="#6f5136" />
-          <rect x="84" y="226" width="332" height="12" fill="#6f5136" />
-          <rect x="68" y="388" width="364" height="16" rx="4" fill="#6a4b31" />
-          <rect x="84" y="80" width="332" height="310" fill="none" stroke="#4e3723" strokeOpacity="0.35" strokeWidth="2" />
-        </g>
-
-        {/* curtains */}
-        <line x1="54" y1="64" x2="446" y2="64" stroke="#5c402a" strokeWidth="7" strokeLinecap="round" />
-        <circle cx="54" cy="64" r="8" fill="#5c402a" />
-        <circle cx="446" cy="64" r="8" fill="#5c402a" />
-        <g className="curtain curtain-left">
-          <rect x="84" y="72" width="166" height="322" fill="url(#curtainGrad)" />
-          {[110, 146, 182, 220].map((x) => (
-            <path key={x} d={`M${x} 74 V392`} stroke="#a9764c" strokeOpacity="0.38" strokeWidth="5" />
-          ))}
-          <rect x="84" y="72" width="166" height="322" fill="none" stroke="#a9764c" strokeOpacity="0.4" strokeWidth="2" />
-        </g>
-        <g className="curtain curtain-right">
-          <rect x="250" y="72" width="166" height="322" fill="url(#curtainGrad)" />
-          {[276, 312, 348, 384].map((x) => (
-            <path key={x} d={`M${x} 74 V392`} stroke="#a9764c" strokeOpacity="0.38" strokeWidth="5" />
-          ))}
-          <rect x="250" y="72" width="166" height="322" fill="none" stroke="#a9764c" strokeOpacity="0.4" strokeWidth="2" />
-        </g>
-
-        {/* framed picture */}
-        <g>
-          <rect x="692" y="166" width="98" height="126" rx="3" fill="#6b4b31" />
-          <rect x="701" y="175" width="80" height="108" fill="#f0e3ca" />
-          <circle cx="741" cy="208" r="17" fill="#c37b52" opacity="0.82" />
-          <path d="M701 260 L726 228 L748 250 L766 232 L781 260 Z" fill="#7b8c74" opacity="0.86" />
-          <rect x="701" y="260" width="80" height="23" fill="#d7b98e" />
-        </g>
-
-        {/* sofa */}
-        <ellipse cx="558" cy="625" rx="342" ry="56" fill="#78553d" opacity="0.28" />
-        <g className="sofa">
-          <rect x="352" y="412" width="392" height="166" rx="30" fill="#66755f" />
-          <rect x="374" y="392" width="342" height="122" rx="24" fill="#7d8c73" />
-          <rect x="392" y="452" width="310" height="88" rx="20" fill="#8b9a80" />
-          <rect x="330" y="448" width="54" height="132" rx="24" fill="#5d6b57" />
-          <rect x="714" y="448" width="54" height="132" rx="24" fill="#5d6b57" />
-          <rect x="372" y="566" width="18" height="22" rx="4" fill="#4a3a2b" />
-          <rect x="706" y="566" width="18" height="22" rx="4" fill="#4a3a2b" />
-          <g transform="rotate(-8 430 466)">
-            <rect x="398" y="430" width="88" height="74" rx="16" fill="#d3a274" />
-            <rect x="412" y="444" width="60" height="46" rx="10" fill="#e4bd95" opacity="0.55" />
-          </g>
-          <g transform="rotate(7 646 462)">
-            <rect x="606" y="428" width="84" height="72" rx="16" fill="#a8664e" />
-            <rect x="620" y="442" width="56" height="44" rx="10" fill="#c88a70" opacity="0.6" />
-          </g>
-        </g>
-
-        {/* rug */}
-        <ellipse cx="550" cy="620" rx="320" ry="46" fill="#8a654d" />
-        <ellipse cx="550" cy="620" rx="276" ry="34" fill="#a37c5e" opacity="0.75" />
-        <ellipse cx="550" cy="620" rx="190" ry="18" fill="#8a654d" opacity="0.45" />
-
-        {/* side table + speaker */}
-        <g>
-          <rect x="792" y="470" width="82" height="10" rx="4" fill="#5d402a" />
-          <rect x="818" y="478" width="10" height="96" fill="#5d402a" />
-          <rect x="838" y="546" width="30" height="8" rx="3" fill="#5d402a" />
-          <rect x="798" y="344" width="70" height="126" rx="12" fill="#3a3833" />
-          <rect x="806" y="352" width="54" height="110" rx="8" fill="#4a4740" />
-          <circle cx="833" cy="386" r="17" fill="#211f1c" />
-          <circle cx="833" cy="386" r="7" fill="#57534a" />
-          <circle cx="833" cy="434" r="21" fill="#211f1c" />
-          <circle cx="833" cy="434" r="9" fill="#57534a" />
-          <circle className="speaker-led" cx="857" cy="355" r="4" fill="#6b6458" />
-          <g className="speaker-eq">
-            <rect x="811" y="452" width="6" height="8" rx="2" fill="#d8b06f" />
-            <rect x="821" y="448" width="6" height="12" rx="2" fill="#d8b06f" />
-            <rect x="831" y="450" width="6" height="10" rx="2" fill="#d8b06f" />
-          </g>
-        </g>
-
-        {/* pendant lamp */}
-        <g>
-          <line x1="600" y1="0" x2="600" y2="198" stroke="#4f3b2b" strokeWidth="4" />
-          <path d="M548 198 H652 L674 262 H526 Z" fill="#d9bb90" stroke="#8a6744" strokeWidth="3" />
-          <path d="M548 198 H652" stroke="#f1dfbf" strokeWidth="4" opacity="0.7" />
-          <circle className="lamp-glow-circle" cx="600" cy="276" r="90" fill="url(#bulbGlow)" filter="url(#softGlow)" />
-          <circle className="lamp-bulb" cx="600" cy="272" r="17" fill="#8a7a65" />
-        </g>
-
-        {/* ambient washes */}
-        <rect className="light-wash" width="900" height="680" fill="url(#warmGlow)" />
-        <rect className="dark-wash" width="900" height="680" fill="#0b1630" opacity="0.34" />
-      </svg>
-
-      <div className="home-status">
-        <span className={home.lightOn ? "is-on" : ""}><i />灯 {home.lightOn ? "亮着" : "关着"}</span>
-        <span className={home.curtainOpen ? "is-on" : ""}><i />窗帘 {home.curtainOpen ? "拉开" : "拉上"}</span>
-        <span className={home.speakerOn ? "is-on" : ""}>
-          <i />音箱 {home.playing ? "播放中" : home.speakerOn ? "已开" : "关着"}
-        </span>
-      </div>
-
-      <AnimatePresence>
-        {home.playing && (
-          <motion.div
-            className="home-now-playing"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-          >
-            <span className="home-eq"><i /><i /><i /><i /></span>
-            <span><b>Nobody Knows</b><small>Ludovico Einaudi</small></span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="home-notes" aria-hidden>
-        <span>♪</span><span>♫</span><span>♪</span>
       </div>
     </div>
   );

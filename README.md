@@ -1,73 +1,189 @@
-# AI，其实很简单 — 演讲 deck
+# AI，其实很简单 (AI Is Actually Simple) — a multi-context talk deck
 
-React + Motion 幻灯片，一场 45 分钟的 AI 入门讲座，中文文案。
+React + Motion slides for a 45-minute introduction to AI. One source of content serves three delivery channels: **reading online**, **presenting on site with two screens**, and **PDF export / physical printing**.
 
-```
+[中文说明](README-zh.md) · [Documentation](docs/index.md)
+
+## Quick start
+
+```bash
 npm install
-npm run dev                        # 排练
-npm run build && npm run preview   # 正式演讲（字体已打包，离线可用）
-npm run pdf                        # 导出 PDF
+npm run dev                        # one dev server, all three entries (HMR, /api/agent proxy)
+npm run dev:web                    # …opening the reading entry
+npm run dev:present                # …opening the talk entry
+npm run dev:print                  # …opening the print view
+npm test                           # agent-proxy contract + deployment-config tests
+npm run typecheck                  # tsc, no emit
+npm run build && npm run preview   # the real talk: fonts, images, audio bundled, works offline
+npm run pdf                        # 16:9 digital PDF (with section bookmarks)
+npm run pdf:paper                  # A4 landscape, ink-saving, high contrast
+npm run pdf:handout                # A4 portrait: slide on top, notes and ruled lines below
+npm run pdf:all                    # build once, export all three
 ```
 
-## 导出 PDF
+Node.js 22.12+ is required (Vite 8). No global CLIs required; `npm run pdf` additionally needs a locally installed Chrome/Chromium.
 
-`npm run pdf` 会先构建，再用本机 Chrome 无头打印 `?print` 视图，输出 `dist/ai-101-deck.pdf`（每页 1920×1080，共 29 页）。
+The dev server serves the deck at its real address, `http://localhost:5173/ai-101-deck/`, because the mount path comes from `site.config.mjs` — a link that works locally is a link that works in production.
 
-- 用的是本机已安装的 Chrome，不额外下载浏览器；找不到时用 `CHROME_PATH=/path/to/chrome npm run pdf`。
-- 复用已有构建：`npm run pdf -- --no-build`。
-- 自定义输出位置：`npm run pdf -- --out=~/Desktop/ai.pdf`。
-- 也可以手动打开 `http://localhost:5173/?print`，点「打印 / 存为 PDF」，打印时选「无边距、背景图形」。
+---
 
-## 字体
+## Three channels, four shells
 
-- 标题：Noto Serif SC（思源宋体），中英文使用同一字族；Source Serif 4 仅作回退。
-- 正文与界面：Noto Sans SC（思源黑体），中英文使用同一字族；Inter 仅作回退。
-- 通过 `@fontsource-variable` 本地打包，不依赖 Google Fonts 的在线请求；投影仪断网也能正常显示。
+Each scenario is its **own HTML entry with its own bundle**: one catalog of slides, three slide sets, three builds. Opening the reading version never downloads the presenter console or the print presets, and `print.html` never downloads the live agent demo.
 
-中英文混排统一使用 Noto 自带的拉丁字形，避免两套字形风格打架。版式上把英文固定为「结构性小标签」——封面、章节页、结尾页使用大写英文 eyebrow，正文标题与内容保持中文；大标题和金句不加句末标点。
+| Scenario | Entry | Slides | What it is for |
+| :--- | :--- | :--- | :--- |
+| Website / visitor walkthrough | `/` (`index.html`) | 28 | Online reading: floating HUD, selectable text |
+| Talk, audience screen | `/present.html` | 30 | Clean stage mode: no HUD, idle cursor hiding, wake lock |
+| Talk, speaker console | `/present.html?presenter` | 30 | Speaker console, 1:1 with the audience screen |
+| Print / PDF | `/print.html` | 28 | Static print view, light theme forced, all steps expanded |
 
-## 修改内容
+`web` and `print` both drop the two live-room-only slides (the audience-participation pause and the free-discussion closing page); `print` additionally swaps the two interactive slides for dedicated static ones, so no component needs an `isPrint` branch. Each scenario has exactly one URL — the old single-page `?present` / `?presenter` / `?print` parameters no longer exist. See [Architecture](docs/architecture.md) and [Design decisions](docs/decisions.md#2-slide-catalog-one-sequence-per-scenario-stable-slide-id-links).
 
-所有文案都在 `src/slides.tsx`。每页有 `section`、可选的 `steps`（点击逐条出现的数量）和 `notes`（讲者窗口里的备注）。
-版式在 `src/layouts/`：Title、SectionTitle、Statement、Points、Compare、Flow、Placeholder。
-章节页的英文小标签由 `SectionTitle` 的 `eyebrow` 控制，例如 `eyebrow="WHAT IS AI"`。
+### 1. Online reading (`web`, the default)
 
-## 现场 Agent 演示（第 17 页）
+- **Floating HUD**: paging, outline (`G`), theme, a PDF link to the printable entry, full screen, and shortcut help appear when the mouse moves and fade out when it is idle. Press `H` to toggle it. The reading entry deliberately has no path to the speaker console — that belongs to the talk.
+- **Selectable text**: body copy and prompts can be selected and copied on desktop.
+- **Accessible by default**: the current page and section are announced to screen readers, overlays are real dialogs with focus handling, and `prefers-reduced-motion` turns transitions off. Details in [Architecture §7](docs/architecture.md#7-accessibility-contract).
+- **Interactive agent slide** (`#/agent-live`): probes `GET /api/agent` on mount.
+  - If the host has a key, it talks to the server proxy directly.
+  - If not (a purely static deployment), an onboarding form appears, pre-filled with **DeepSeek** (`https://api.deepseek.com/v1` + `deepseek-chat`). OpenAI, Qwen, Kimi, or any OpenAI-compatible `Provider URL + Key + Model` also work. The key is validated with a real probe request, stored only in the browser, and never uploaded.
+  - "先用离线演示体验" switches to a local deterministic ReAct planner at any time.
+- **Sub-path deployments**: the published address lives in `site.config.mjs`. Assets, entry links and the agent endpoint all resolve through `import.meta.env.BASE_URL`, so the same source builds for `/ai-101-deck/` (the default) or any other prefix (`VITE_BASE=…`).
 
-第 17 页是一个真的 Agent：模型根据用户一句话，自己决定调用哪些工具，去控制客厅的灯、窗帘和音箱，并把 ReAct 轨迹（REASON → ACT → OBSERVE）实时显示在右边。
+### 2. On site (`present` / `presenter`)
 
-- **接口**：浏览器只请求同源的 `/api/agent`；Vite 中间件在服务端读取 `.env.local` 并转发到 OpenCode，API Key 不会进浏览器。`npm run dev` 和 `npm run preview` 都能用。
-- **配置**：`.env.local` 里的 `OPENCODE_API_KEY`、`OPENCODE_BASE_URL`、`OPENCODE_MODEL`（默认 `deepseek-v4.1-flash`）。换 key 后重启开发服务器即可。
-- **工具**：`set_light`、`set_curtain`、`set_speaker`、`play_music`、`pause_music`，定义在 `src/agent/config.ts`。
-- **音乐**：`public/music/nobody-knows.mp3`（Ludovico Einaudi《Nobody Knows》）。浏览器要求先有一次点击才能播放，页面会在第一次点击时自动解锁音频。
-- **对比实验**：右上角「工具已接上」可以拔掉工具，再让它执行同样的指令，现场看「会说」和「会做」的区别。
+- **Clean stage mode**: open `/present.html` for no HUD. The cursor hides after 2 seconds of inactivity and a **Screen Wake Lock** keeps the projector awake.
+- **Dual-screen speaker console**: press `P` (or open `/present.html?presenter`). Both windows stay in sync over `BroadcastChannel("ai-101-deck-v2")`, which carries the slide id, step, blackout state, and theme.
+  - Top bar: elapsed time, total plan, the current section's planned window, and a pace hint (ahead / on pace / behind).
+  - Buttons for timer, blackout (with a reminder banner), theme, and paging.
+  - Notes area resizes with `A-` / `A+` or the `-` / `+` keys, and the size is remembered.
+- **Agent slide fallback**: with a server key the demo runs the real model; with no network or no key, one click switches to the offline planner. Nothing on stage ever stalls.
 
-## 快捷键
+### 3. Print and PDF (`print`)
 
-| 按键 | 作用 |
-| --- | --- |
-| → ↓ Space PageDown | 下一页（先逐条显示，再翻页） |
-| ← ↑ PageUp | 上一页 |
-| F | 全屏 |
-| P | 打开讲者窗口（备注、下一页、计时） |
-| T | （讲者窗口）开始 / 重置计时 |
-| B 或 . | 黑屏 |
-| G | 全部幻灯片网格，点击跳转 |
-| D | 浅色 / 深色 |
-| Home / End | 第一页 / 最后一页 |
+The print view (`/print.html`) drives all three presets, and the preset tabs at the top switch the preview live:
 
-## 手机 / 平板
+| Preset | Command | Page size | Intended use |
+| :--- | :--- | :--- | :--- |
+| Digital | `npm run pdf` | 1920×1080 (16:9, no margins) | Keeps the warm paper background; chat/email distribution, site download |
+| Paper | `npm run pdf:paper` | A4 landscape (297×210mm) | White background, high contrast, thin rules; clean laser output |
+| Handout | `npm run pdf:handout` | A4 portrait (210×297mm) | Slide on the top half, `slide.notes` and ruled lines on the bottom half |
 
-幻灯片是固定的 16:9 画布（1920×1080），整体缩放显示。所以手机上分两种情况：
+- **28 pages per preset**: both live-room slides (audience participation and open floor) are omitted, and the two interactive slides are replaced by static counterparts that carry the full information.
+- **Automatic bookmarks and metadata**: every PDF gets document metadata plus a section bookmark outline, written as UTF-16BE so Chinese titles render correctly in Preview, Chrome, and Acrobat.
+- **Output**: PDFs land in `export/` (git-ignored), never in `dist/` — `dist/` is the deployable site and every build wipes it.
+- **Useful flags**: `--no-build` reuses the existing `dist/`, `--out=~/Desktop/ai.pdf` sets the path, `--preset=handout` picks one preset, and `CHROME_PATH=/path/to/chrome` points at a specific browser.
 
-- **横屏**：按屏幕高度铺满，左右滑动翻页；点左右侧前进、点左侧四分之一后退。
-- **竖屏手机**：不把 16:9 硬塞进 390px 宽（正文会缩到 11px）。显示「请横屏观看」引导页，可以选「仍然竖屏查看」继续，之后底部保留「横屏观看」按钮，随时可以再打开引导。
-- **竖屏平板**（宽度 600px 以上）不弹引导：按宽度缩放后仍然可读。
+---
 
-工具栏会吃掉不少高度，所以手机上同时引导全屏：
+## Keyboard shortcuts
 
-- 引导页的主按钮「横屏全屏观看」会请求全屏，并在支持的浏览器上尝试锁定横屏（Android）。
-- 横屏后右上角保留一个「全屏」小按钮，随时可以进入 / 退出。
-- iPhone 的 Safari 不支持网页全屏（iPadOS 16.4+ 和 Android 浏览器支持），所以 iPhone 上只引导横屏，不显示全屏按钮。
+| Key | Action |
+| :--- | :--- |
+| `→` `↓` `Space` `PageDown` `Enter` | Next step, then next slide |
+| `←` `↑` `PageUp` `Backspace` | Previous step, then previous slide |
+| `Home` / `End` | First / last slide |
+| `F` | Full screen |
+| `P` | Open the speaker console (talk entry only — notes, next slide, pacing timer, remote blackout) |
+| `T` | Speaker window: start / reset the timer |
+| `+` / `-` | Speaker window: grow / shrink the notes text |
+| `B` or `.` | Blackout (synced across windows) |
+| `G` | Slide overview grid — opens on the current page, click a thumbnail to jump |
+| `D` | Light / dark theme (synced across windows) |
+| `H` | Show / hide the bottom HUD (reading entry only) |
+| `?` | Shortcut cheat sheet |
+| `Escape` | Close help, then overview, then blackout |
 
-系统级的旋转锁定，网页无法解除；`screen.orientation.lock` 也只在 Android 全屏时可用。所以这里只做引导和尽力而为的自动横屏，不做强制。
+Keys pressed inside an input are ignored, and `Meta` / `Ctrl` / `Alt` combinations are left to the browser. Full tables, gestures, and URL contracts: [Controls and URLs](docs/controls-and-urls.md).
+
+## Deep links
+
+Links use the stable slide id, so they survive channel differences and future reordering:
+
+```text
+#/agent-live        the living-room agent demo
+#/pretrain/2        a specific slide and step
+```
+
+Slide ids are the only addressing scheme: page numbers differ per scenario, so there is no numeric form.
+
+## The sign-off page (`#/sign-off`)
+
+The deck ends on a page of its own: two codes side by side — **更多关于我** → `https://hihusky.com/` and **演示文档** → `https://hihusky.com/ai-101-deck` — with their addresses and nothing else. It is a real slide in the catalog (`sign-off`, shared by all three scenarios, always last), not a footer bolted onto the closing content pages: on stage it is the page that stays up while people get their coats, and in the PDF it is the page they photograph. Markup: `src/sections/SignOffSlide.tsx` (the page) and `src/sections/QrSign.tsx` (the pair).
+
+The codes are **baked at build time**, not fetched from a QR service: `npm run qr` encodes each URL once and writes one SVG path per code into `src/assets/qr-codes.ts` (error correction M, two modules of quiet zone). That keeps them working offline, in dark theme, and in all three PDF presets. The addresses come from `site.config.mjs` — the same file that sets the build base and the canonical URL — so a moved deck cannot end up with codes pointing at the old address. To change the address: edit `site.config.mjs`, run `npm run qr`, re-export the PDFs, and commit.
+
+`tests/site-config.test.ts` asserts that the baked codes still match `site.config.mjs`, so that drift fails in CI instead of in print.
+
+## Environment variables
+
+Copy `.env.example` to `.env.local` (git-ignored). Everything except the build-time flag is server-side only.
+
+| Variable | Required | Default | Notes |
+| :--- | :--- | :--- | :--- |
+| `OPENCODE_API_KEY` | For the live agent demo | — | Never sent to the browser |
+| `OPENCODE_BASE_URL` | No | `https://opencode.ai/inference/go/openai/v1` | OpenAI-compatible base URL |
+| `OPENCODE_MODEL` | No | `deepseek-v4.1-flash` | Model name forwarded upstream; callers cannot override it |
+| `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per client per minute; `0` disables limiting; the dev server always runs unlimited |
+| `VITE_BASE` | No | `BASE_PATH` from `site.config.mjs` (`/ai-101-deck/`) | Mount the same build somewhere else |
+
+`.env.local` is read once at startup: restart `npm run dev` / `npm run preview` after editing it.
+
+## Deployment
+
+The deck is published at a **sub-path** of a parent site — `https://hihusky.com/ai-101-deck/` — and `site.config.mjs` is the only place that address is written down.
+
+- **Contract**: a build with the default base emits absolute asset URLs under `/ai-101-deck/`, so the parent must forward `/ai-101-deck/:path*` to this deployment **with the prefix stripped**, and must keep `/ai-101-deck` (no trailing slash) working — the printed QR codes use that exact form. On Vercel, in the parent project: `{ "source": "/ai-101-deck/:path*", "destination": "https://<this-deployment>/:path*" }`.
+- **Vercel**: `api/agent.ts` (edge runtime), `installCommand: npm ci`, cache and security headers in `vercel.json` (including a CSP that still permits BYOK to any HTTPS provider). `dist/` is the deployment output.
+- **Cloudflare Pages**: `functions/api/agent.ts` uses the same handler.
+- **Static hosting without a proxy**: upload `dist/` and set `VITE_BASE=/…/` to the real path. The agent slide then runs on BYOK or the offline demo; nothing else breaks.
+- **Required secret**: set `OPENCODE_API_KEY` (plus the optional `OPENCODE_BASE_URL`, `OPENCODE_MODEL`, `AGENT_RATE_LIMIT_PER_MIN`) in the platform dashboard — never in the repo.
+- **CI**: `.github/workflows/verify.yml` runs `npm ci && npm run typecheck && npm test && npm run build` on every push and pull request.
+
+Endpoint contract, limits, and the five home tools: [Agent API and tools](docs/agent-api-and-tools.md).
+
+## Documentation
+
+- [Documentation index](docs/index.md) — the framework docs, five pages
+- [Architecture](docs/architecture.md) — canvas, shells, channels, sync bus, accessibility, source tree
+- [Slides and layouts](docs/slides-and-layouts.md) — `SlideDef`, step semantics, catalog composition, layouts, adding a slide
+- [Controls and URLs](docs/controls-and-urls.md) — modes, keys, gestures, hash routing, sync protocol
+- [Agent API and tools](docs/agent-api-and-tools.md) — `/api/agent` contract, tools, engines, BYOK
+- [Design decisions](docs/decisions.md) — why the canvas, composition model, agent tiers, and PDF presets are the way they are
+
+The docs cover the framework only; the talk content itself lives in `src/slides/` and `src/sections/`.
+
+## Source tree
+
+```text
+site.config.mjs   the published origin + sub-path: base, canonical URL, QR codes
+index.html,       the three scenario entries (MPA inputs, see vite.config.ts)
+present.html,
+print.html
+src/
+  entries/        web.tsx / present.tsx / print.tsx — one shell + one slide set each
+  slides/         shared.tsx (sections + SHARED_CATALOG), live.tsx, present.tsx, web.tsx,
+                  print.tsx (collections and sequences), notes.ts
+  deck/           playback engine: Stage, SlideView, Reveal, Deck, Presenter, PrintDeck,
+                  compose, sync, mode, theme, hooks, entryUrls
+  layouts/        Title, SectionTitle, Statement, Points, Compare, Flow, Placeholder
+  sections/       act content (models & principles, harness evolution, product choice, prompting)
+                  + the sign-off page, scenario-only pages and harness timeline data
+  assets/         qr-codes.ts — the two baked sign-off QR codes (`npm run qr` regenerates it)
+  agent/          agent concepts, tool config, BYOK provider, offline replay, live demo,
+                  paper snapshot (AgentDemoPrint + HomeScene)
+  prompt/         prompt-toolkit interactive slide
+server/           platform-agnostic /api/agent handler (the only implementation)
+api/, functions/  Vercel and Cloudflare Pages entry points
+scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
+                  generate-qr.mjs (URL → static QR path)
+tests/            agent-proxy contract tests, deployment-config assertions (vitest)
+.github/          CI: typecheck, tests, build on every push and pull request
+```
+
+Details and module boundaries: [Architecture §8](docs/architecture.md#8-source-tree).
+
+## License
+
+Content and code are shared for reference and reuse. Model names, prices, and links on the closing slide change frequently — verify them before reusing the deck.

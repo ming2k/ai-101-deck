@@ -1,0 +1,252 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { handleAgentRequest, type AgentEnv } from "../server/agent-handler.ts";
+
+/*
+ * Contract tests for the public `/api/agent` proxy.
+ *
+ * This endpoint is the only thing standing between the internet and a paid API key, so the
+ * tests pin down what callers may influence (messages, tools, a session label) and what they
+ * may not (model, token budget, rate limit, headers, error text).
+ *
+ * A local HTTP server stands in for the model provider; no test ever leaves the machine.
+ */
+
+type Seen = { auth?: string; session?: string; model?: unknown; maxTokens?: unknown };
+type Reply = { status?: number; body?: string; contentType?: string };
+
+let seen: Seen = {};
+let reply: Reply = {};
+let upstreamUrl = "";
+let closeUpstream: () => Promise<void>;
+
+const upstream = createServer((req, res) => {
+  const chunks: Buffer[] = [];
+  req.on("data", (c: Buffer) => chunks.push(c));
+  req.on("end", () => {
+    seen = { auth: req.headers.authorization, session: req.headers["x-opencode-session"] as string | undefined };
+    try {
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+      seen.model = body.model;
+      seen.maxTokens = body.max_tokens;
+    } catch {
+      seen.model = undefined;
+    }
+    res.writeHead(reply.status ?? 200, { "content-type": reply.contentType ?? "application/json" });
+    res.end(reply.body ?? JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+  });
+});
+
+beforeAll(async () => {
+  await new Promise<void>((done) => upstream.listen(0, "127.0.0.1", () => done()));
+  const { port } = upstream.address() as AddressInfo;
+  upstreamUrl = `http://127.0.0.1:${port}`;
+  configured.OPENCODE_BASE_URL = upstreamUrl;
+  if (!configured.OPENCODE_BASE_URL.startsWith("http://127.0.0.1:")) {
+    throw new Error("agent-handler tests must never reach the real provider");
+  }
+  closeUpstream = () => new Promise<void>((done) => upstream.close(() => done()));
+});
+
+afterAll(async () => {
+  await closeUpstream();
+});
+
+beforeEach(() => {
+  // A copied-before-`beforeAll` env object would silently fall back to the real provider.
+  expect(configured.OPENCODE_BASE_URL).toBe(upstreamUrl);
+});
+
+const KEY = "sk-test-not-a-real-key";
+const configured: AgentEnv = {
+  OPENCODE_API_KEY: KEY,
+  // Filled in `beforeAll`: the stub server only gets a port once it is listening. Leaving this
+  // empty would let the handler fall back to the real provider — these tests must stay offline.
+  OPENCODE_BASE_URL: "",
+  OPENCODE_MODEL: "deck-model",
+  AGENT_RATE_LIMIT_PER_MIN: "1000",
+};
+
+/** Unique address per test: the limiter is module state and must never leak across cases. */
+let ipCounter = 0;
+const nextIp = () => `10.0.0.${++ipCounter}`;
+
+const PROBE_URL = "https://deck.test/api/agent";
+
+function postBody(body: unknown, ip: string, header = "x-forwarded-for"): Request {
+  return new Request(PROBE_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", [header]: ip },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+/** POST a payload through the handler as one distinct client. */
+const send = (body: unknown, env: AgentEnv = configured, ip = nextIp()) =>
+  handleAgentRequest(postBody(body, ip), env);
+
+const oneMessage = { messages: [{ role: "user", content: "开灯" }] };
+
+describe("capability probe", () => {
+  it("reports an unconfigured server without naming a model", async () => {
+    const res = await handleAgentRequest(new Request(PROBE_URL), {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ configured: false });
+  });
+
+  it("reports the model once a key exists", async () => {
+    const res = await handleAgentRequest(new Request(PROBE_URL), configured);
+    expect(await res.json()).toEqual({ configured: true, model: "deck-model" });
+  });
+
+  it("never leaks the key in the probe", async () => {
+    const text = await (await handleAgentRequest(new Request(PROBE_URL), configured)).text();
+    expect(text).not.toContain(KEY);
+  });
+});
+
+describe("request validation", () => {
+  it("rejects everything but GET and POST", async () => {
+    const res = await handleAgentRequest(new Request(PROBE_URL, { method: "PUT" }), configured);
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("GET, POST");
+  });
+
+  it("returns 503 when the server has no key, before touching the upstream", async () => {
+    seen = {};
+    const res = await send(oneMessage, { OPENCODE_BASE_URL: upstreamUrl });
+    expect(res.status).toBe(503);
+    expect(seen.auth).toBeUndefined();
+  });
+
+  it("rejects malformed JSON", async () => {
+    expect((await send("{not json")).status).toBe(400);
+  });
+
+  it("requires a non-empty messages array", async () => {
+    expect((await send({})).status).toBe(400);
+    expect((await send({ messages: [] })).status).toBe(400);
+    expect((await send({ messages: "hi" })).status).toBe(400);
+  });
+
+  it("caps the conversation length", async () => {
+    const messages = Array.from({ length: 25 }, () => ({ role: "user", content: "x" }));
+    const res = await send({ messages });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toContain("上限");
+  });
+
+  it("measures the body in bytes, not characters", async () => {
+    // 50k CJK characters ≈ 150 kB on the wire: inside the character count, outside the cap.
+    const res = await send({ messages: [{ role: "user", content: "中".repeat(50_000) }] });
+    expect(res.status).toBe(413);
+  });
+
+  it("refuses an oversized body advertised by content-length", async () => {
+    const request = new Request(PROBE_URL, {
+      method: "POST",
+      headers: { "content-length": String(500_000), "content-type": "application/json" },
+      body: JSON.stringify(oneMessage),
+    });
+    expect((await handleAgentRequest(request, configured)).status).toBe(413);
+  });
+});
+
+describe("rate limiting", () => {
+  // Built per test, not at collection time: `configured` only learns the stub port in `beforeAll`.
+  const limited = (): AgentEnv => ({ ...configured, AGENT_RATE_LIMIT_PER_MIN: "2" });
+
+  it("throttles one client and tells it when to retry", async () => {
+    const ip = nextIp();
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i += 1) statuses.push((await send(oneMessage, limited(), ip)).status);
+    expect(statuses).toEqual([200, 200, 429]);
+
+    const res = await send(oneMessage, limited(), ip);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("60");
+  });
+
+  it("keeps buckets separate per client", async () => {
+    const a = nextIp();
+    const b = nextIp();
+    await send(oneMessage, limited(), a);
+    await send(oneMessage, limited(), a);
+    expect((await send(oneMessage, limited(), b)).status).toBe(200);
+  });
+
+  it("can be switched off with 0", async () => {
+    const off: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "0" };
+    const ip = nextIp();
+    for (let i = 0; i < 30; i += 1) {
+      expect((await send(oneMessage, off, ip)).status).toBe(200);
+    }
+  });
+
+  it("reads x-real-ip and cf-connecting-ip as well", async () => {
+    const strict: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "1" };
+    const real = "203.0.113.7";
+    expect((await handleAgentRequest(postBody(oneMessage, real, "x-real-ip"), strict)).status).toBe(200);
+    expect((await handleAgentRequest(postBody(oneMessage, real, "x-real-ip"), strict)).status).toBe(429);
+
+    const cf = "198.51.100.9";
+    expect((await handleAgentRequest(postBody(oneMessage, cf, "cf-connecting-ip"), strict)).status).toBe(200);
+  });
+});
+
+describe("upstream call", () => {
+  it("forwards the key as a bearer token and passes the answer through", async () => {
+    reply = { body: JSON.stringify({ choices: [{ message: { content: "好的" } }] }) };
+    const res = await send(oneMessage);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ choices: [{ message: { content: "好的" } }] });
+    expect(seen.auth).toBe(`Bearer ${KEY}`);
+  });
+
+  it("ignores model and max_tokens chosen by the caller", async () => {
+    reply = {};
+    await send({ ...oneMessage, model: "gpt-expensive", max_tokens: 100_000 });
+    expect(seen.model).toBe("deck-model");
+    expect(seen.maxTokens).toBe(2048);
+  });
+
+  it("drops a session label that could forge a header", async () => {
+    reply = {};
+    await send({ ...oneMessage, session: "good\r\nx-injected: 1" });
+    expect(seen.session).toBe("ai-101-deck-demo");
+    await send({ ...oneMessage, session: "deck-7" });
+    expect(seen.session).toBe("deck-7");
+  });
+
+  it("passes provider errors through so the UI can explain them", async () => {
+    reply = { status: 401, body: JSON.stringify({ error: { message: "invalid api key" } }) };
+    const res = await send(oneMessage);
+    expect(res.status).toBe(401);
+    expect((await res.json()).error.message).toBe("invalid api key");
+  });
+
+  it("never forwards a non-JSON gateway page", async () => {
+    reply = { status: 200, body: "<html>gateway</html>", contentType: "text/html" };
+    const res = await send(oneMessage);
+    expect(res.status).toBe(502);
+    const payload = await res.json();
+    expect(payload.error.message).not.toContain("<html>");
+    expect(JSON.stringify(payload)).not.toContain(upstreamUrl);
+  });
+
+  it("reports an unreachable provider without exposing its address", async () => {
+    reply = {};
+    const res = await send(oneMessage, { ...configured, OPENCODE_BASE_URL: "http://127.0.0.1:1" });
+    expect(res.status).toBe(502);
+    const text = await res.text();
+    expect(text).not.toContain("127.0.0.1");
+    expect(text).not.toContain(KEY);
+  });
+
+  it("normalises a base URL that ends with a slash", async () => {
+    reply = {};
+    const res = await send(oneMessage, { ...configured, OPENCODE_BASE_URL: `${upstreamUrl}/` });
+    expect(res.status).toBe(200);
+  });
+});

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { postSync, subscribeSync } from "./sync";
 import type { Position, SlideDef } from "./types";
 import { useKeys } from "./useKeys";
 
@@ -18,15 +19,27 @@ export function move(slides: SlideDef[], p: Position, dir: 1 | -1): Position {
   return p;
 }
 
+/**
+ * Resolve URL hash into a slide position: `#/<slide-id>` or `#/<slide-id>/<step>`.
+ * The id is the only addressing scheme — page numbers differ per scenario, so a number is
+ * simply an unknown id and lands on the first slide.
+ */
 function fromHash(slides: SlideDef[]): Position {
-  const m = location.hash.match(/^#\/(\d+)(?:\/(\d+))?/);
+  const m = location.hash.match(/^#\/([^/]+)(?:\/(\d+))?/);
   if (!m) return { index: 0, step: 0 };
-  const index = clamp(Number(m[1]) - 1, 0, slides.length - 1);
-  return { index, step: clamp(Number(m[2] ?? 0), 0, slides[index].steps ?? 0) };
+  const token = decodeURIComponent(m[1]);
+  const rawStep = Number(m[2] ?? 0);
+
+  const index = Math.max(0, slides.findIndex((s) => s.id === token));
+
+  return { index, step: clamp(rawStep, 0, slides[index]?.steps ?? 0) };
 }
 
-// Keeps the audience window and the presenter window on the same slide.
-const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("ai-101-deck") : null;
+function resolveRemotePos(slides: SlideDef[], pos: Position, slideId?: string): Position {
+  const byId = slideId ? slides.findIndex((s) => s.id === slideId) : -1;
+  const index = byId !== -1 ? byId : clamp(pos.index, 0, slides.length - 1);
+  return { index, step: clamp(pos.step, 0, slides[index]?.steps ?? 0) };
+}
 
 export function useDeckNav(slides: SlideDef[]) {
   const [pos, setPos] = useState<Position>(() => fromHash(slides));
@@ -39,24 +52,35 @@ export function useDeckNav(slides: SlideDef[]) {
     [slides],
   );
 
-  // Reflect position in the URL (so a reload keeps your place) and tell the other window.
+  // Reflect stable slide ID in URL hash and broadcast to peer windows.
   useEffect(() => {
-    const hash = `#/${pos.index + 1}${pos.step ? `/${pos.step}` : ""}`;
+    const slideId = slides[pos.index]?.id;
+    const hash = slideId
+      ? `#/${slideId}${pos.step ? `/${pos.step}` : ""}`
+      : `#/${pos.index + 1}${pos.step ? `/${pos.step}` : ""}`;
     if (location.hash !== hash) history.replaceState(null, "", hash);
     const echo = same(lastRemote.current, pos);
     lastRemote.current = null;
-    if (!echo) channel?.postMessage(pos);
-  }, [pos]);
+    if (!echo) postSync({ type: "nav", pos, slideId });
+  }, [pos, slides]);
 
+  // Listen to browser hashchange (direct link jump or back/forward).
   useEffect(() => {
-    if (!channel) return;
-    const onMsg = (e: MessageEvent<Position>) => {
-      lastRemote.current = e.data;
-      setPos(e.data);
-    };
-    channel.addEventListener("message", onMsg);
-    return () => channel.removeEventListener("message", onMsg);
-  }, []);
+    const onHash = () => setPos(fromHash(slides));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [slides]);
+
+  // Listen to peer window navigation updates (preferring stable slideId).
+  useEffect(() => {
+    return subscribeSync((msg) => {
+      if (msg.type === "nav" || msg.type === "sync-state") {
+        const resolved = resolveRemotePos(slides, msg.pos, msg.slideId);
+        lastRemote.current = resolved;
+        setPos(resolved);
+      }
+    });
+  }, [slides]);
 
   // Arrow keys, space, and the PageUp/PageDown that most presentation clickers send.
   useKeys((e) => {

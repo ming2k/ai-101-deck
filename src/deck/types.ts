@@ -14,7 +14,7 @@ export type SlideDef = {
   steps?: number;
   /** Speaker notes, visible only in the presenter window. */
   notes?: string;
-  /** Hide the footer (section name, slide number, progress line). */
+  /** Hide the footer (section name and page number). */
   bare?: boolean;
   content: ReactNode;
 };

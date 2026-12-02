@@ -1,5 +1,6 @@
 node_modules
 dist
+export
 *.tsbuildinfo
 .env.local
 .env*.local

@@ -1,5 +1,5 @@
-import { useContext, useState, type PointerEvent } from "react";
-import { StepContext } from "../deck/Reveal";
+import { useState, type PointerEvent } from "react";
+import { useRenderSurface } from "../deck/mode";
 
 /* ── Named principles, each with one line you can actually paste ─────
  * Kept to six: the shortest list that still covers "raise the bar",
@@ -59,11 +59,13 @@ const PATCHES = [
 ];
 
 export function PromptToolkit() {
-  const isThumb = useContext(StepContext) === Infinity;
+  const surface = useRenderSurface();
+  const isPrint = surface === "print";
+  const isStatic = surface !== "live";
   const [copied, setCopied] = useState<string | null>(null);
 
   function copy(text: string) {
-    if (isThumb) return;
+    if (isStatic) return;
     navigator.clipboard?.writeText(text).catch(() => {});
     setCopied(text);
     window.setTimeout(() => setCopied((c) => (c === text ? null : c)), 1400);
@@ -78,7 +80,9 @@ export function PromptToolkit() {
           <p className="kicker accent">常用提示词 · 六个能背下来的原则</p>
           <h2>把要求，说成一个原则的名字</h2>
         </div>
-        <p className="prompts-tip">点一下即可复制 · 可以拍照带走</p>
+        <p className="prompts-tip">
+          {isPrint ? "可直接照抄 · 随手放进日常对话" : "点一下即可复制 · 可以拍照带走"}
+        </p>
       </div>
 
       <div className="prompt-grid" onPointerDown={stop} onPointerUp={stop}>
@@ -88,8 +92,8 @@ export function PromptToolkit() {
             type="button"
             className={`prompt-card ${copied === p.quote ? "is-copied" : ""}`}
             onClick={() => copy(p.quote)}
-            disabled={isThumb}
-            tabIndex={isThumb ? -1 : 0}
+            disabled={isStatic}
+            tabIndex={isStatic ? -1 : 0}
           >
             <div className="prompt-card-top">
               <span className="prompt-num tabular">{String(i + 1).padStart(2, "0")}</span>
@@ -116,8 +120,8 @@ export function PromptToolkit() {
             type="button"
             className={`prompt-patch ${copied === p.quote ? "is-copied" : ""}`}
             onClick={() => copy(p.quote)}
-            disabled={isThumb}
-            tabIndex={isThumb ? -1 : 0}
+            disabled={isStatic}
+            tabIndex={isStatic ? -1 : 0}
           >
             <b>{p.name}</b>
             <span>「{p.quote}」</span>

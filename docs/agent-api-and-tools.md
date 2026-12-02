@@ -1,0 +1,179 @@
+# Agent API and tools
+
+The agent slide (`agent-live`) talks to one endpoint, `/api/agent`, and **one implementation** serves every environment:
+
+| Entry point | File | Runs on |
+| :--- | :--- | :--- |
+| `server/agent-handler.ts` | the handler | — |
+| Vite plugin `agent-proxy` | `vite.config.ts` | `npm run dev`, `npm run preview`, `npm run pdf*` |
+| `api/agent.ts` | `config = { runtime: "edge" }` | Vercel |
+| `functions/api/agent.ts` | `onRequest` | Cloudflare Pages |
+
+The Vite plugin is a ~30-line adapter that turns a Node request into a `Request` and calls `handleAgentRequest(request, env)`; it does not reimplement any validation. Local behaviour is therefore identical to production, including body caps, status codes, and the upstream payload — the only intentional difference is that the dev server never rate limits (`AGENT_RATE_LIMIT_PER_MIN: "0"`), so a rehearsal cannot be throttled.
+
+Browser-side tools and prompts live in `src/agent/config.ts`, and the BYOK client lives in `src/agent/provider.ts`.
+
+## 1. Environment variables
+
+| Variable | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `OPENCODE_API_KEY` | Yes (to run the live demo) | — | Upstream bearer token; never sent to the browser |
+| `OPENCODE_BASE_URL` | No | `https://opencode.ai/inference/go/openai/v1` | OpenAI-compatible base URL |
+| `OPENCODE_MODEL` | No | `deepseek-v4.1-flash` | Model name forwarded upstream; a caller cannot override it |
+| `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per-client requests per minute; `0` disables limiting |
+| `VITE_BASE` | No | `BASE_PATH` from `site.config.mjs` (`/ai-101-deck/`) | Override the mount path, e.g. a different sub-path |
+
+`vite.config.ts` loads the environment with `loadEnv(mode, ".", "")`, so `.env.local` supplies every variable above to the dev and preview servers. It is read once at startup — restart after editing.
+
+`OPENCODE_*` values are read on the server only — by the Vite adapter, and by the Serverless handlers via the platform environment. `CHROME_PATH` is not a `.env` variable: `scripts/export-pdf.mjs` runs under plain Node and needs it as a shell variable.
+
+### Where the endpoint lives
+
+The browser calls `` `${import.meta.env.BASE_URL}api/agent` `` (`assetUrl("/api/agent")` in `src/deck/mode.tsx`), which is `/ai-101-deck/api/agent` in a production build and `/api/agent` in dev. The Vite adapter strips the deployment prefix before matching, and the serverless functions are mounted at `/api/agent` by their platform; a parent-site rewrite that maps `/ai-101-deck/:path*` to this deployment forwards the request to `/api/agent` unchanged.
+
+---
+
+## 2. Request and response contract
+
+### `GET /api/agent` — capability probe
+
+Returns whether the host has a key, without revealing it:
+
+```json
+{ "configured": true, "model": "deepseek-v4.1-flash" }
+```
+
+When no key is configured the response is `{ "configured": false }` and `model` is omitted. The frontend calls this once on mount with a 4-second timeout.
+
+### `POST /api/agent` — chat completion with tools
+
+Request body:
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `messages` | `array` | Yes | Messages in OpenAI Chat Completions format |
+| `tools` | `array` | No | Tool schemas; omitted entirely when the audience switches the tools off |
+| `session` | `string` | No | Forwarded as the `x-opencode-session` header, defaults to `"ai-101-deck-demo"` |
+
+The proxy forwards to `${OPENCODE_BASE_URL}/chat/completions` with:
+
+- `Authorization: Bearer ${OPENCODE_API_KEY}`
+- `Content-Type: application/json`
+- `x-opencode-session: <session>`
+- A body containing `model`, `messages`, `tools` (only when non-empty), and a `max_tokens` cap.
+- An abort timeout (`AbortSignal.timeout`).
+
+On success the upstream body is passed through verbatim with `Content-Type: application/json; charset=utf-8`; the upstream status code is preserved.
+
+The endpoint is only used by the interactive slide. The print channel renders `agent-live-print` instead, which makes no request at all.
+
+---
+
+## 3. Limits, errors, and abuse control
+
+Every environment enforces the same numbers (constants at the top of `server/agent-handler.ts`):
+
+| Rule | Value | On violation |
+| :--- | :--- | :--- |
+| Request body | 120 000 bytes, counted on the wire (CJK text is 3 bytes/char) and aborted mid-stream | `413` |
+| Messages per request | 24 | `400` |
+| Upstream `max_tokens` | `2048`, fixed — never taken from the caller | — |
+| Upstream timeout | 45 s | `504` |
+| Methods | `GET`, `POST` | `405` + `Allow: GET, POST` |
+| Rate limit | `AGENT_RATE_LIMIT_PER_MIN` per client per minute (default 20) | `429` + `Retry-After: 60` |
+
+Client identity, in order: `cf-connecting-ip`, `x-real-ip`, `x-forwarded-for` (first hop), else a single shared `"unknown"` bucket — it fails closed rather than open. Buckets are a sliding one-minute window in module memory, evicted once the map exceeds 10 000 entries, so an attacker cycling addresses cannot grow memory without bound.
+
+What a caller may influence: `messages`, `tools`, and a `session` label. The label is forwarded as `x-opencode-session` only when it matches `[A-Za-z0-9._:-]{1,64}`; anything else becomes `"ai-101-deck-demo"`, so a header cannot be forged.
+
+What a caller may never influence: the model, the token budget, the upstream URL, the key.
+
+Error bodies are always `{ "error": { "message": "…" } }`. Provider errors pass through verbatim (the UI shows them, e.g. an invalid key), but two cases are normalised so internals stay private:
+
+- Upstream unreachable or timed out → `502` / `504` with a generic message; the address and the cause go to the server log, not the response.
+- Upstream answered with something that is not JSON (a gateway HTML page) → `502` naming only the upstream status.
+
+The in-memory limiter is per instance: on a platform that runs several instances, the effective global rate is `limit × instances`. That is the intended trade-off for a stateless public demo; use platform-level rate limiting if a hard global cap is required.
+
+---
+
+## 4. Home state (`HomeState`)
+
+Defined in `src/agent/config.ts`:
+
+```ts
+export type HomeState = {
+  lightOn: boolean;
+  curtainOpen: boolean;
+  speakerOn: boolean;
+  playing: boolean;
+};
+
+export const INITIAL_HOME: HomeState = {
+  lightOn: true,
+  curtainOpen: false,
+  speakerOn: false,
+  playing: false,
+};
+```
+
+Before every round the client appends `homeBrief(home)` to `SYSTEM_PROMPT`, so the model always sees the current state in prose.
+
+---
+
+## 5. Tools
+
+The five tools are declared in `TOOLS` (`src/agent/config.ts`) and converted to OpenAI `type: "function"` schemas by `TOOL_SCHEMAS`.
+
+| Tool | Parameters | Effect in the demo |
+| :--- | :--- | :--- |
+| `set_light` | `on: boolean` (required) | Turns the living-room floor lamp on or off |
+| `set_curtain` | `open: boolean` (required) | Opens or closes the curtains |
+| `set_speaker` | `on: boolean` (required) | Turns the speaker on or off; turning it off also stops playback |
+| `play_music` | none (`properties: {}`) | Plays `public/music/nobody-knows.mp3` and switches the speaker on if needed |
+| `pause_music` | none (`properties: {}`) | Pauses playback but leaves the speaker on |
+
+Each declaration also carries UI metadata (`icon`, `summary`, `signature`, and a `description` that is what the model actually receives). Tool results are written back as sentences, which is what the trace shows under `OBSERVE`.
+
+Built-in example prompts (`EXAMPLES`) are Chinese one-liners that exercise one, two, and three tools in a row.
+
+---
+
+## 6. Client runtime engines
+
+`AgentDemo.tsx` tracks the runtime state in `EngineMode`; the status badge reflects it:
+
+| State | When |
+| :--- | :--- |
+| `probing` | Initial state while `GET /api/agent` is in flight |
+| `server` | The probe reported `configured: true` |
+| `custom` | A previously verified BYOK config is in `localStorage` |
+| `replay` | The user chose the offline demo, or the slide is rendered on the `thumb` surface (overview grid, presenter preview) |
+| `setup` | No server key and no verified local key, so the setup form opens |
+
+Behavior worth knowing:
+
+- The ReAct loop runs at most `MAX_ROUNDS = 6` rounds; if the model never produces a final answer the trace ends with an error asking the user to retry.
+- Reasoning text comes from `msg.reasoning_content` when the model provides it.
+- Switching the tools toggle off sends no `tools` array at all, so the model can only reply in text.
+- A failed request is reported in the trace; the demo does **not** silently fall back to the offline engine. The user switches engines explicitly.
+
+### BYOK (bring your own key)
+
+Used when the deployment has no server key. `src/agent/provider.ts` defines five presets:
+
+| Preset | Base URL | Default model |
+| :--- | :--- | :--- |
+| DeepSeek (default) | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Qwen | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+| Kimi (Moonshot) | `https://api.moonshot.cn/v1` | `kimi-k2-0711-preview` |
+| Custom | — | — |
+
+Validation before a key is accepted:
+
+- `Provider URL` must start with `http://` or `https://`; `/chat/completions` is appended unless already present.
+- A probe request (`max_tokens: 8`, 15 s timeout) must return HTTP 200 **and** a non-empty `choices` array; otherwise the user sees a humanized error such as an invalid-key or CORS message.
+- On success the config is stored under `ai-101-deck-agent-provider-v1` with `verified: true`, and the engine switches to `custom`.
+
+BYOK calls go straight from the browser to the provider (`max_tokens: 2048`, 60 s timeout), so the provider must allow browser CORS.

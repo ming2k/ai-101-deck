@@ -6,9 +6,16 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // `site.config.mjs` is shared with the plain-node scripts, so it stays declarative JS.
+    "allowJs": true,
+    // `vite.config.ts` imports the handler with its extension: Vite's native config loader
+    // requires it, and nothing is emitted, so the extension is harmless.
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "tests", "vite.config.ts", "vitest.config.ts"]
 }

@@ -1,4 +1,5 @@
 import { motion } from "motion/react";
+import { useDialogFocus } from "./a11y";
 import { FullscreenIcon } from "./icons";
 import { ease } from "./motion";
 
@@ -15,18 +16,23 @@ type Props = {
  * reachable (and a nudge brings this back).
  */
 export function RotateGate({ onDismiss, onFullscreen }: Props) {
+  const gate = useDialogFocus<HTMLDivElement>(onDismiss);
+
   return (
     <motion.div
+      ref={gate}
       className="rotate-gate"
       role="dialog"
-      aria-label="请横屏观看"
+      aria-modal="true"
+      aria-labelledby="rotate-gate-title"
+      tabIndex={-1}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3, ease }}
     >
       <span className="rotate-glyph" aria-hidden />
-      <p className="rotate-title">请横屏观看</p>
+      <p className="rotate-title" id="rotate-gate-title">请横屏观看</p>
       <p className="rotate-copy">
         {onFullscreen
           ? "这套幻灯片是 16:9 的。横屏并全屏，工具栏就不占地方了。"

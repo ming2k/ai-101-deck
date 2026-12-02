@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useContext } from "react";
+import { assetUrl } from "../deck/mode";
 import { ease } from "../deck/motion";
 import { Reveal, StepContext } from "../deck/Reveal";
 
@@ -218,7 +219,7 @@ export function WhatIsModel() {
         {MODEL_SENSES.map((m, i) => (
           <Reveal key={m.title} at={i} className={`model-editorial-card ${m.highlight ? "is-accent" : ""}`}>
             <div className="model-photo-wrap">
-              <img src={m.img} alt={m.title} className="model-photo" loading="eager" />
+              <img src={assetUrl(m.img)} alt={m.title} className="model-photo" loading="eager" />
               <span className="model-photo-caption">{m.caption}</span>
             </div>
             <div className="model-card-body">
@@ -242,24 +243,6 @@ export function WhatIsModel() {
     </div>
   );
 }
-
-/* ── Slide 6: Audience Interaction — What Models Do You Know? ─ */
-
-export function ModelAudienceSlide() {
-  return (
-    <div className="layout layout-model-ask">
-      <div className="model-ask-meta">
-        <span className="kicker accent">INTERACTION · 现场互动</span>
-      </div>
-      <h1 className="model-ask-title">大家都知道哪些模型？</h1>
-      <p className="model-ask-sub">
-        平时在用的、或者只是听过名字的，都可以说说看
-      </p>
-    </div>
-  );
-}
-
-/* ── Slide 7: Reveal — Major AI Companies & Latest Models ──── */
 
 type VendorItem = {
   company: string;
@@ -371,11 +354,11 @@ export function ModelRosterSlide() {
             <div className="roster-card-top">
               <div className="roster-logos">
                 {v.companyLogo && (
-                  <img src={v.companyLogo} alt={v.company} className="roster-logo is-company" />
+                  <img src={assetUrl(v.companyLogo)} alt={v.company} className="roster-logo is-company" />
                 )}
-                <img src={v.modelLogo} alt={v.brand} className="roster-logo is-model" />
+                <img src={assetUrl(v.modelLogo)} alt={v.brand} className="roster-logo is-model" />
                 {v.extraLogo && (
-                  <img src={v.extraLogo} alt="" className="roster-logo is-company" />
+                  <img src={assetUrl(v.extraLogo)} alt="" className="roster-logo is-company" />
                 )}
               </div>
               <div className="roster-title-group">

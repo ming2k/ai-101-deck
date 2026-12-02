@@ -212,18 +212,77 @@ function fail(status: number, message: string, extraHeaders?: Record<string, str
 }
 
 /**
+ * Headers that may carry the client address, most authoritative first.
+ *
+ * Each of these is written by the edge from the accepted connection, overwriting whatever the
+ * client sent — `cf-connecting-ip` (Cloudflare), `true-client-ip` (Enterprise), `x-real-ip`
+ * (nginx and Vercel), `x-vercel-forwarded-for` (Vercel), and `x-forwarded-for` as the last
+ * resort: its leftmost entry is the client only when every hop in front rewrote it, which is
+ * why it must not outrank a single-value header. `node:net` does not exist on the edge runtimes
+ * this handler targets, so a value is validated by shape rather than parsed.
+ */
+const CLIENT_IP_HEADERS = [
+  "cf-connecting-ip",
+  "true-client-ip",
+  "x-real-ip",
+  "x-vercel-forwarded-for",
+  "x-forwarded-for",
+] as const;
+
+/** Longest textual address: a full IPv6 literal, `::ffff:255.255.255.255` included. */
+const MAX_ADDRESS_LEN = 45;
+
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+/** Hex digits, colons and dots only — dots for the IPv4-mapped `::ffff:…` form. */
+const IPV6 = /^[0-9a-f:.]+$/;
+
+function isAddress(value: string): boolean {
+  const v4 = IPV4.exec(value);
+  if (v4) return v4.slice(1).every((octet) => Number(octet) <= 255);
+  return value.includes(":") && IPV6.test(value);
+}
+
+/**
+ * Turn one header value into a stable bucket key.
+ *
+ * Proxies like to decorate what they forward: `203.0.113.7:51322`, `[2001:db8::1]:443`,
+ * `fe80::1%eth0`. All three describe the same client as the bare address, so they are
+ * unwrapped instead of becoming three separate buckets.
+ */
+function normaliseAddress(raw: string): string | undefined {
+  let value = raw.trim().toLowerCase();
+  if (!value) return undefined;
+
+  if (value.startsWith("[")) {
+    const close = value.indexOf("]");
+    if (close < 0) return undefined;
+    value = value.slice(1, close);
+  } else if (value.split(":").length === 2) {
+    // `host:port`, and only that: an IPv6 literal has at least two colons.
+    value = value.slice(0, value.lastIndexOf(":"));
+  }
+  value = value.split("%")[0]?.trim() ?? "";
+
+  if (!value || value.length > MAX_ADDRESS_LEN) return undefined;
+  return isAddress(value) ? value : undefined;
+}
+
+/**
  * Client identity for rate limiting.
  *
- * Falls back to a single shared `"unknown"` bucket when the platform reports no address:
- * that fails closed (tighter, not looser) and keeps the demo usable behind a proxy that
- * sends nothing. The order assumes the platform overwrites client-supplied values, which
- * Vercel, Cloudflare and mainstream proxies do.
+ * An unusable value moves on to the next header rather than becoming a bucket of its own; when
+ * nothing usable is left, every caller shares one `"unknown"` bucket. Both choices fail closed:
+ * the group can only get tighter, never looser, and a spray of junk header values cannot grow
+ * the limiter's map (buckets are bounded anyway, but this keeps the accounting honest).
  */
 function clientIp(request: Request): string {
-  const direct = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip");
-  if (direct) return direct.trim();
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
+  for (const name of CLIENT_IP_HEADERS) {
+    const raw = request.headers.get(name);
+    if (!raw) continue;
+    // Leftmost hop: the original client. The rest are the proxies it came through.
+    const address = normaliseAddress(raw.split(",")[0] ?? "");
+    if (address) return address;
+  }
   return "unknown";
 }
 
@@ -320,7 +379,10 @@ export async function handleAgentRequest(
   }
 
   if (!key) {
-    return fail(503, "服务未配置 OPENCODE_API_KEY");
+    // The variable name is an operator's business, not a visitor's: it stays in the log line
+    // and the message tells the caller what to do instead.
+    console.warn("[agent] OPENCODE_API_KEY is not set; serving 503");
+    return fail(503, "演示未配置服务端模型，请使用离线演示或填入自己的 API Key");
   }
 
   const perClient = readLimit(env.AGENT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_LIMIT_PER_MIN);

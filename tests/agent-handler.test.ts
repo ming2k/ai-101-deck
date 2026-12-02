@@ -202,6 +202,59 @@ describe("rate limiting", () => {
     expect((await handleAgentRequest(postBody(oneMessage, cf, "cf-connecting-ip"), strict, limiter)).status).toBe(200);
   });
 
+  describe("client identity", () => {
+    // Every case below spends one request and then expects a 429 from the *same* bucket: that is
+    // the only thing the limiter can tell us about how it grouped two callers.
+    const onePerMinute = (): AgentEnv => ({ ...configured, AGENT_RATE_LIMIT_PER_MIN: "1" });
+
+    const spend = (headers: Record<string, string>) =>
+      handleAgentRequest(
+        new Request(PROBE_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: JSON.stringify(oneMessage),
+        }),
+        onePerMinute(),
+        limiter,
+      );
+
+    it("takes the leftmost hop of a forwarded chain, not the proxy next to us", async () => {
+      expect((await spend({ "x-forwarded-for": "203.0.113.7, 198.51.100.1, 10.0.0.1" })).status).toBe(200);
+      // A different client behind the same proxies still gets its own budget.
+      expect((await spend({ "x-forwarded-for": "203.0.113.8, 198.51.100.1, 10.0.0.1" })).status).toBe(200);
+      // And the first client is now spent, whichever order the chain arrives in.
+      expect((await spend({ "x-forwarded-for": "203.0.113.7, 198.51.100.2" })).status).toBe(429);
+    });
+
+    it("prefers a single-value platform header over a forwarded chain", async () => {
+      const cf = "198.51.100.20";
+      expect((await spend({ "cf-connecting-ip": cf, "x-forwarded-for": "203.0.113.99" })).status).toBe(200);
+      // If `x-forwarded-for` had won, this request would have had a fresh bucket and been admitted.
+      expect((await spend({ "cf-connecting-ip": cf, "x-forwarded-for": "203.0.113.98" })).status).toBe(429);
+    });
+
+    it("unwraps the port and brackets a proxy may append", async () => {
+      expect((await spend({ "x-real-ip": "203.0.113.7:51322" })).status).toBe(200);
+      expect((await spend({ "x-real-ip": "203.0.113.7" })).status).toBe(429);
+
+      expect((await spend({ "x-real-ip": "[2001:db8::1]:443" })).status).toBe(200);
+      expect((await spend({ "x-real-ip": "2001:DB8::1" })).status).toBe(429);
+    });
+
+    it("puts every unaddressable caller in one shared bucket", async () => {
+      // Not an address, so it must not become a bucket of its own — otherwise a caller could
+      // mint a fresh budget per request by inventing a header value.
+      expect((await spend({ "x-real-ip": "not-an-address" })).status).toBe(200);
+      expect((await spend({ "x-real-ip": "also-not-an-address" })).status).toBe(429);
+      expect((await spend({})).status).toBe(429);
+    });
+
+    it("ignores an address that is too long to be one", async () => {
+      expect((await spend({ "x-real-ip": "1".repeat(200) })).status).toBe(200);
+      expect((await spend({ "x-real-ip": "2".repeat(200) })).status).toBe(429);
+    });
+  });
+
   describe("global ceiling", () => {
     // The per-client limit is the fairness guard; this one is the bill. Anyone with a second
     // IP walks past the first, so the global ceiling is what actually bounds spend.

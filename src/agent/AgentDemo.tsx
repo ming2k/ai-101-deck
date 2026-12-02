@@ -111,45 +111,64 @@ export function AgentDemo() {
     };
   }, [isStatic]);
 
-  // Only touches refs, so it is stable: the effect below can depend on it without being torn
-  // down and rebuilt on every render (which would recreate the Audio element each time).
+  /**
+   * The music element is built on first use, never on mount.
+   *
+   * It is a 4.3 MB track: creating it eagerly made every visitor who so much as scrolled past
+   * this slide pay for it, and the old "unlock on the first click anywhere on the page" meant a
+   * single stray tap started the download too. `preload="none"` plus a lazily assigned `src`
+   * means the bytes are fetched only by someone who actually asks the demo to play music.
+   * Only refs are touched, so the callback is stable and the effect below never re-runs.
+   */
+  const musicElement = useCallback(() => {
+    let audio = audioRef.current;
+    if (!audio) {
+      audio = new Audio(MUSIC);
+      audio.loop = true;
+      audio.preload = "none";
+      audio.volume = 0.55;
+      audioRef.current = audio;
+    }
+    return audio;
+  }, []);
+
+  /**
+   * Unlock playback inside a real gesture.
+   *
+   * Safari only lets an element play unmuted if it was started while the user was interacting,
+   * and `runTool` plays the track several async round-trips after the send. So the element is
+   * warmed with a muted, immediately paused play on submit — the same element, hence the same
+   * permission, for the real playback later. Browsers that block it anyway get the visible
+   * "再点一次" message from `play_music`, so nothing is silently broken.
+   */
   const unlockAudio = useCallback(() => {
-    const a = audioRef.current;
-    if (!a || audioUnlocked.current || !a.paused) return;
+    if (audioUnlocked.current) return;
+    const audio = musicElement();
     audioUnlocked.current = true;
-    a.muted = true;
-    void a
+    audio.muted = true;
+    void audio
       .play()
       .then(() => {
-        a.pause();
-        a.currentTime = 0;
-        a.muted = false;
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
       })
       .catch(() => {
-        a.muted = false;
+        audio.muted = false;
         audioUnlocked.current = false;
       });
-  }, []);
+  }, [musicElement]);
 
   useEffect(() => {
     if (isStatic) return;
-    const audio = new Audio(MUSIC);
-    audio.loop = true;
-    audio.preload = "auto";
-    audio.volume = 0.55;
-    audioRef.current = audio;
-
-    const onFirstGesture = () => unlockAudio();
-    window.addEventListener("pointerdown", onFirstGesture, { once: true });
-    window.addEventListener("keydown", onFirstGesture, { once: true });
-
     return () => {
-      window.removeEventListener("pointerdown", onFirstGesture);
-      window.removeEventListener("keydown", onFirstGesture);
+      const audio = audioRef.current;
+      if (!audio) return;
       audio.pause();
       audioRef.current = null;
+      audioUnlocked.current = false;
     };
-  }, [isStatic, unlockAudio]);
+  }, [isStatic]);
 
   // `log` and `busy` are the trigger, not an input: the intent is "when the trace grows or the
   // demo starts working, follow it". The body deliberately reads neither.
@@ -253,12 +272,14 @@ export function AgentDemo() {
       }
       case "play_music": {
         setHomeNow((h) => ({ ...h, speakerOn: true }));
-        if (!audio) {
+        // No element on the print/overview surfaces: those render a still frame, and an Audio
+        // per thumbnail would be a leak. The state still flips so the scene matches the trace.
+        if (isStatic) {
           setHomeNow((h) => ({ ...h, playing: true }));
           return "音箱已打开，正在播放《Nobody Knows》。";
         }
         try {
-          await audio.play();
+          await musicElement().play();
           setHomeNow((h) => ({ ...h, speakerOn: true, playing: true }));
           return "音箱已打开，正在播放《Nobody Knows》— Ludovico Einaudi。";
         } catch {

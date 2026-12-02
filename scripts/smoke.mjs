@@ -66,12 +66,17 @@ try {
 
   const pageErrors = [];
   const failedRequests = [];
+  /** Every audio/video fetch the pages make, so "nothing downloads until asked" is verifiable. */
+  const mediaRequests = [];
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   context.on("page", (page) => {
     page.on("console", (msg) => {
       if (msg.type() === "error") pageErrors.push(`${page.url()}: ${msg.text().slice(0, 160)}`);
     });
     page.on("pageerror", (err) => pageErrors.push(`${page.url()}: ${err.message.slice(0, 160)}`));
+    page.on("request", (req) => {
+      if (req.resourceType() === "media") mediaRequests.push(req.url().replace(origin, ""));
+    });
     page.on("requestfailed", (req) => {
       // A media element that the demo pauses mid-flight aborts on purpose.
       if (req.resourceType() === "media") return;
@@ -186,6 +191,7 @@ try {
   );
 
   // Agent live demo: scene must be visible (no opaque overlay) and keep unique SVG defs IDs in overview.
+  const mediaBefore = mediaRequests.length;
   await page.goto(`${root}#/agent-live`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const homeCheck = await page.evaluate(() => {
@@ -206,6 +212,12 @@ try {
     };
   });
   check("agent-live renders visible home scene", homeCheck.ok, homeCheck.detail);
+  // 4.3 MB of music that nobody asked for is the kind of cost that only shows up on venue Wi-Fi.
+  check(
+    "agent slide downloads no audio until it is asked to play",
+    mediaRequests.length === mediaBefore,
+    mediaRequests.slice(mediaBefore).join(" | "),
+  );
 
   await page.keyboard.press("g");
   await page.waitForTimeout(300);

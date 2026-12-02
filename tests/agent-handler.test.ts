@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createRateLimiter, handleAgentRequest, type AgentEnv, type RateLimiter } from "../server/agent-handler.ts";
+import { type AgentEnv, createRateLimiter, handleAgentRequest, type RateLimiter } from "../server/agent-handler.ts";
 
 /*
  * Contract tests for the public `/api/agent` proxy.

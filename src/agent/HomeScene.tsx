@@ -1,8 +1,8 @@
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { ToolIcon } from "./ToolIcon";
 import type { HomeState } from "./config";
 import type { ReplayLogEntry } from "./replay";
+import { ToolIcon } from "./ToolIcon";
 
 /*
  * Presentational pieces of the live Agent demo: the ReAct trace lines and the cozy home
@@ -19,7 +19,12 @@ export function LogLine({ e, animate }: { e: LogEntry; animate: boolean }) {
       body = <p className="log-user">{e.text}</p>;
       break;
     case "round":
-      body = <div className="trace-round"><span>ROUND {String(e.n).padStart(2, "0")}</span><i /></div>;
+      body = (
+        <div className="trace-round">
+          <span>ROUND {String(e.n).padStart(2, "0")}</span>
+          <i />
+        </div>
+      );
       break;
     case "reason":
       body = (
@@ -34,7 +39,9 @@ export function LogLine({ e, animate }: { e: LogEntry; animate: boolean }) {
         <div className={`trace-block trace-act ${e.ok ? "" : "is-bad"}`}>
           <span className="trace-label">ACT · 做</span>
           <div className="trace-tool">
-            <span className="trace-tool-icon"><ToolIcon name={e.icon} size={18} /></span>
+            <span className="trace-tool-icon">
+              <ToolIcon name={e.icon} size={18} />
+            </span>
             <b>{e.title}</b>
             <code>{e.detail}</code>
           </div>
@@ -128,11 +135,27 @@ export function HomeScene({ home }: { home: HomeState }) {
           <circle cx="348" cy="158" r="34" fill="#fff2c9" opacity="0.92" />
           <path d="M84 330 Q180 282 270 326 T416 312 V390 H84 Z" fill="#b98a6f" opacity="0.62" />
           <path d="M84 354 Q196 314 306 352 T416 340 V390 H84 Z" fill="#876a55" opacity="0.64" />
-          <path d="M120 132 q14 -10 28 0 M152 126 q12 -8 24 0" fill="none" stroke="#5c5349" strokeWidth="3" strokeLinecap="round" opacity="0.5" />
+          <path
+            d="M120 132 q14 -10 28 0 M152 126 q12 -8 24 0"
+            fill="none"
+            stroke="#5c5349"
+            strokeWidth="3"
+            strokeLinecap="round"
+            opacity="0.5"
+          />
           <rect x="242" y="80" width="12" height="310" fill="#6f5136" />
           <rect x="84" y="226" width="332" height="12" fill="#6f5136" />
           <rect x="68" y="388" width="364" height="16" rx="4" fill="#6a4b31" />
-          <rect x="84" y="80" width="332" height="310" fill="none" stroke="#4e3723" strokeOpacity="0.35" strokeWidth="2" />
+          <rect
+            x="84"
+            y="80"
+            width="332"
+            height="310"
+            fill="none"
+            stroke="#4e3723"
+            strokeOpacity="0.35"
+            strokeWidth="2"
+          />
         </g>
 
         {/* curtains */}
@@ -162,7 +185,17 @@ export function HomeScene({ home }: { home: HomeState }) {
 
         {/* floor rug */}
         <ellipse cx="450" cy="598" rx="310" ry="52" fill="#d6c2a5" opacity="0.72" />
-        <ellipse cx="450" cy="598" rx="276" ry="38" fill="none" stroke="#9d744d" strokeOpacity="0.35" strokeWidth="3" strokeDasharray="8 6" />
+        <ellipse
+          cx="450"
+          cy="598"
+          rx="276"
+          ry="38"
+          fill="none"
+          stroke="#9d744d"
+          strokeOpacity="0.35"
+          strokeWidth="3"
+          strokeDasharray="8 6"
+        />
 
         {/* sofa */}
         <g transform="translate(154, 412)">
@@ -197,9 +230,15 @@ export function HomeScene({ home }: { home: HomeState }) {
             <circle cx="31" cy="34" r="6" fill="#4a4742" />
             <circle className="speaker-led" cx="31" cy="10" r="3.5" />
             <g className="notes" fill="#93b29c">
-              <text className="note n1" x="6" y="-12" fontSize="22">♪</text>
-              <text className="note n2" x="30" y="-26" fontSize="26">♫</text>
-              <text className="note n3" x="50" y="-10" fontSize="20">♪</text>
+              <text className="note n1" x="6" y="-12" fontSize="22">
+                ♪
+              </text>
+              <text className="note n2" x="30" y="-26" fontSize="26">
+                ♫
+              </text>
+              <text className="note n3" x="50" y="-10" fontSize="20">
+                ♪
+              </text>
             </g>
           </g>
         </g>

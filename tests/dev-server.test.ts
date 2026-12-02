@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /*
  * The dev/preview server is where the deployment prefix, the SPA fallback and the agent adapter
@@ -55,7 +55,10 @@ describe("deployment base", () => {
   });
 
   it("mounts every entry under the base", async () => {
-    for (const [entry, title] of [["present.html", "演讲"], ["print.html", "打印"]]) {
+    for (const [entry, title] of [
+      ["present.html", "演讲"],
+      ["print.html", "打印"],
+    ]) {
       const res = await fetch(at(`${base}${entry}`));
       expect(res.status).toBe(200);
       expect(await res.text()).toContain(title);

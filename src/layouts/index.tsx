@@ -16,7 +16,12 @@ export function Title({ kicker, title, subtitle }: { kicker?: string; title: Rea
   );
 }
 
-export function SectionTitle({ number, title, intro, eyebrow }: {
+export function SectionTitle({
+  number,
+  title,
+  intro,
+  eyebrow,
+}: {
   number: number;
   title: ReactNode;
   intro?: ReactNode;
@@ -46,7 +51,12 @@ export function Statement({ children, note }: { children: ReactNode; note?: Reac
 }
 
 /** A short list. Reveals one item per step unless `reveal={false}`. Keep it to 3–4 items. */
-export function Points({ kicker, title, items, reveal = true }: {
+export function Points({
+  kicker,
+  title,
+  items,
+  reveal = true,
+}: {
   kicker?: string;
   title: ReactNode;
   items: ReactNode[];
@@ -71,7 +81,12 @@ export function Points({ kicker, title, items, reveal = true }: {
 }
 
 /** Side-by-side comparison. The right side appears on step 1 unless `reveal={false}`. */
-export function Compare({ title, left, right, reveal = true }: {
+export function Compare({
+  title,
+  left,
+  right,
+  reveal = true,
+}: {
   title?: ReactNode;
   left: { label: string; body: ReactNode };
   right: { label: string; body: ReactNode };

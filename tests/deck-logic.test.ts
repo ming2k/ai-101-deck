@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { composeSlides, channelOf, type SlideBlueprint } from "../src/deck/compose.ts";
-import { printPresetFromSearch, isPresenterSearch, entryUrl } from "../src/deck/entryUrls.ts";
-import { planReplay, PRINT_SNAPSHOT_HOME } from "../src/agent/replay.ts";
-import { EXAMPLES, INITIAL_HOME, TOOLS, TOOL_SCHEMAS, type HomeState } from "../src/agent/config.ts";
+import { EXAMPLES, type HomeState, INITIAL_HOME, TOOL_SCHEMAS, TOOLS } from "../src/agent/config.ts";
+import { PRINT_SNAPSHOT_HOME, planReplay } from "../src/agent/replay.ts";
+import { channelOf, composeSlides, type SlideBlueprint } from "../src/deck/compose.ts";
+import { entryUrl, isPresenterSearch, printPresetFromSearch } from "../src/deck/entryUrls.ts";
 
 /*
  * Pure-logic tests. The browser smoke test proves the deck renders; these prove the rules
@@ -28,7 +28,9 @@ describe("entry URLs", () => {
   it("builds entry links from the deployment base", () => {
     const base = import.meta.env.BASE_URL;
     expect(entryUrl("web")).toBe(`${base}`);
-    expect(entryUrl("present", { search: "?presenter", hash: "#/pretrain" })).toBe(`${base}present.html?presenter#/pretrain`);
+    expect(entryUrl("present", { search: "?presenter", hash: "#/pretrain" })).toBe(
+      `${base}present.html?presenter#/pretrain`,
+    );
     expect(entryUrl("print", { search: "?preset=paper" })).toBe(`${base}print.html?preset=paper`);
   });
 });
@@ -135,7 +137,10 @@ describe("example prompts", () => {
       const plan = planReplay(prompt, INITIAL_HOME, true);
       expect(plan.reason.length, prompt).toBeGreaterThan(10);
       expect(plan.reply([], INITIAL_HOME).length, prompt).toBeGreaterThan(10);
-      expect(plan.calls.length > 0 || plan.reason.includes("不需要") || plan.reason.includes("没有在播放"), prompt).toBe(true);
+      expect(
+        plan.calls.length > 0 || plan.reason.includes("不需要") || plan.reason.includes("没有在播放"),
+        prompt,
+      ).toBe(true);
     }
   });
 

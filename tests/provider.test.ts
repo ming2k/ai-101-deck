@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  PROVIDER_PRESETS,
+  type CustomProviderConfig,
   clearProviderConfig,
   defaultProviderConfig,
   loadProviderConfig,
+  PROVIDER_PRESETS,
   resolveCompletionsUrl,
   saveProviderConfig,
   verifyProviderConfig,
-  type CustomProviderConfig,
 } from "../src/agent/provider.ts";
 
 /*
@@ -57,7 +57,10 @@ describe("verification preconditions", () => {
   const base = defaultProviderConfig();
 
   it("reports a missing key without a request", async () => {
-    await expect(verifyProviderConfig({ ...base, apiKey: "  " })).resolves.toEqual({ ok: false, message: expect.stringContaining("API Key") });
+    await expect(verifyProviderConfig({ ...base, apiKey: "  " })).resolves.toEqual({
+      ok: false,
+      message: expect.stringContaining("API Key"),
+    });
   });
 
   it("reports a missing model without a request", async () => {

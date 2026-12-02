@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from "react";
+import { type PointerEvent, useState } from "react";
 import { useRenderSurface } from "../deck/mode";
 
 /* ── Named principles, each with one line you can actually paste ─────
@@ -80,9 +80,7 @@ export function PromptToolkit() {
           <p className="kicker accent">常用提示词 · 六个能背下来的原则</p>
           <h2>把要求，说成一个原则的名字</h2>
         </div>
-        <p className="prompts-tip">
-          {isPrint ? "可直接照抄 · 随手放进日常对话" : "点一下即可复制 · 可以拍照带走"}
-        </p>
+        <p className="prompts-tip">{isPrint ? "可直接照抄 · 随手放进日常对话" : "点一下即可复制 · 可以拍照带走"}</p>
       </div>
 
       <div className="prompt-grid" onPointerDown={stop} onPointerUp={stop}>

@@ -74,13 +74,7 @@ export function WebHud({
         {theme === "dark" ? "浅色" : "深色"}
       </button>
       {/* The printable scenario is its own entry, so this is a real link, not a window.open. */}
-      <a
-        href={printHref}
-        target="_blank"
-        rel="noreferrer"
-        title="打印 / 导出 PDF"
-        aria-label="打开打印与导出视图"
-      >
+      <a href={printHref} target="_blank" rel="noreferrer" title="打印 / 导出 PDF" aria-label="打开打印与导出视图">
         PDF
       </a>
       {fullscreenSupported && (
@@ -136,12 +130,16 @@ export function ShortcutHelpModal({ onClose }: { onClose: () => void }) {
       >
         <div className="shortcut-head">
           <h3 id="shortcut-help-title">快捷键与模式</h3>
-          <button type="button" onClick={onClose} aria-label="关闭">✕</button>
+          <button type="button" onClick={onClose} aria-label="关闭">
+            ✕
+          </button>
         </div>
         <dl className="shortcut-list">
           {rows.map(([k, desc]) => (
             <div key={k} className="shortcut-row">
-              <dt><kbd>{k}</kbd></dt>
+              <dt>
+                <kbd>{k}</kbd>
+              </dt>
               <dd>{desc}</dd>
             </div>
           ))}

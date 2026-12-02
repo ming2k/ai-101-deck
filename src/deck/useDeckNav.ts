@@ -30,7 +30,10 @@ function fromHash(slides: SlideDef[]): Position {
   const token = decodeURIComponent(m[1]);
   const rawStep = Number(m[2] ?? 0);
 
-  const index = Math.max(0, slides.findIndex((s) => s.id === token));
+  const index = Math.max(
+    0,
+    slides.findIndex((s) => s.id === token),
+  );
 
   return { index, step: clamp(rawStep, 0, slides[index]?.steps ?? 0) };
 }
@@ -85,12 +88,25 @@ export function useDeckNav(slides: SlideDef[]) {
   // Arrow keys, space, and the PageUp/PageDown that most presentation clickers send.
   useKeys((e) => {
     switch (e.key) {
-      case "ArrowRight": case "ArrowDown": case " ": case "PageDown": case "Enter":
-        next(); return true;
-      case "ArrowLeft": case "ArrowUp": case "PageUp": case "Backspace":
-        prev(); return true;
-      case "Home": goTo(0); return true;
-      case "End": goTo(slides.length - 1); return true;
+      case "ArrowRight":
+      case "ArrowDown":
+      case " ":
+      case "PageDown":
+      case "Enter":
+        next();
+        return true;
+      case "ArrowLeft":
+      case "ArrowUp":
+      case "PageUp":
+      case "Backspace":
+        prev();
+        return true;
+      case "Home":
+        goTo(0);
+        return true;
+      case "End":
+        goTo(slides.length - 1);
+        return true;
     }
     return false;
   });

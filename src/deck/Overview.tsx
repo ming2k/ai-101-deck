@@ -1,10 +1,10 @@
-import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
+import { useEffect, useRef } from "react";
 import { useDialogFocus } from "./a11y";
-import { Stage } from "./Stage";
-import { SlideView } from "./SlideView";
-import type { Section, SlideDef } from "./types";
 import { ease } from "./motion";
+import { SlideView } from "./SlideView";
+import { Stage } from "./Stage";
+import type { Section, SlideDef } from "./types";
 
 type Props = {
   slides: SlideDef[];

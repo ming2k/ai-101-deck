@@ -32,7 +32,9 @@ export function RotateGate({ onDismiss, onFullscreen }: Props) {
       transition={{ duration: 0.3, ease }}
     >
       <span className="rotate-glyph" aria-hidden />
-      <p className="rotate-title" id="rotate-gate-title">请横屏观看</p>
+      <p className="rotate-title" id="rotate-gate-title">
+        请横屏观看
+      </p>
       <p className="rotate-copy">
         {onFullscreen
           ? "这套幻灯片是 16:9 的。横屏并全屏，工具栏就不占地方了。"

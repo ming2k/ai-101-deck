@@ -104,16 +104,15 @@ export function AgentIntro() {
 
           <div className="ap-window">
             <div className="ap-window-bar">
-              <span className="ap-dots"><i /><i /><i /></span>
+              <span className="ap-dots">
+                <i />
+                <i />
+                <i />
+              </span>
               <code>messages[]</code>
               <em>模型能看到的全部内容</em>
             </div>
-            <motion.div
-              className="ap-stack"
-              variants={STACK}
-              initial="hidden"
-              animate={packed ? "show" : "hidden"}
-            >
+            <motion.div className="ap-stack" variants={STACK} initial="hidden" animate={packed ? "show" : "hidden"}>
               {CONTEXT_BLOCKS.map((b) => (
                 <motion.div key={b.tag} className={`ap-block is-${b.tone}`} variants={BLOCK}>
                   <span className="ap-role">{b.tag}</span>
@@ -121,7 +120,9 @@ export function AgentIntro() {
                     <b>{b.title}</b>
                     <p>{b.desc}</p>
                   </div>
-                  <span className="ap-grip" aria-hidden>⋮⋮</span>
+                  <span className="ap-grip" aria-hidden>
+                    ⋮⋮
+                  </span>
                 </motion.div>
               ))}
               <motion.div className="ap-slot" variants={BLOCK}>
@@ -144,9 +145,7 @@ export function AgentIntro() {
             </div>
           </div>
 
-          <p className="ap-react-lede">
-            Reasoning + Acting：不是一次答完，而是想一步、做一步、看一步。
-          </p>
+          <p className="ap-react-lede">Reasoning + Acting：不是一次答完，而是想一步、做一步、看一步。</p>
 
           <div className="ap-loop">
             {LOOP.map((node, i) => (
@@ -155,7 +154,9 @@ export function AgentIntro() {
                 <div className={`ap-node ${node.en === "Act" ? "is-accent" : ""}`}>
                   <span className="ap-node-num">{node.num}</span>
                   <b>{node.en}</b>
-                  <i>{node.cn} · {node.desc}</i>
+                  <i>
+                    {node.cn} · {node.desc}
+                  </i>
                 </div>
               </div>
             ))}
@@ -296,9 +297,7 @@ export function AgentRecipe() {
             ))}
           </div>
 
-          <p className="recipe-card-foot">
-            不是硬编码流程，而是模型每一轮都要读的「工作说明书」。
-          </p>
+          <p className="recipe-card-foot">不是硬编码流程，而是模型每一轮都要读的「工作说明书」。</p>
         </div>
 
         <Reveal at={1} className="recipe-card recipe-tools-card">
@@ -314,7 +313,9 @@ export function AgentRecipe() {
           <div className="tool-list">
             {TOOLS.map((t) => (
               <div key={t.name} className={`tool-row is-${t.icon}`}>
-                <span className="tool-row-icon"><ToolIcon name={t.icon} size={22} /></span>
+                <span className="tool-row-icon">
+                  <ToolIcon name={t.icon} size={22} />
+                </span>
                 <div className="tool-row-main">
                   <div className="tool-row-title">
                     <code>{t.name}</code>
@@ -332,12 +333,10 @@ export function AgentRecipe() {
 
           <div className="tool-schema">
             <span>发给模型的样子</span>
-            <code>{'{ name, description, parameters }'}</code>
+            <code>{"{ name, description, parameters }"}</code>
           </div>
 
-          <p className="recipe-card-foot">
-            名字 + 用途 + 参数。模型读完说明书，才知道该调用谁、怎么调。
-          </p>
+          <p className="recipe-card-foot">名字 + 用途 + 参数。模型读完说明书，才知道该调用谁、怎么调。</p>
         </Reveal>
       </div>
 

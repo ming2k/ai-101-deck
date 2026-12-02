@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { revealTransition } from "./motion";
 
 /** Current build step of the slide being rendered. Thumbnails use Infinity (everything shown). */

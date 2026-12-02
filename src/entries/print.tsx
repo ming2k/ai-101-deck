@@ -1,17 +1,17 @@
+import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { MotionConfig } from "motion/react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/noto-serif-sc";
 import "@fontsource-variable/noto-sans-sc";
 import "../styles.css";
 import { composeSlides } from "../deck/compose";
-import { DeckModeContext } from "../deck/mode";
 import { printPresetFromSearch } from "../deck/entryUrls";
+import { DeckModeContext } from "../deck/mode";
 import { PrintDeck } from "../deck/PrintDeck";
-import { sections } from "../slides/shared";
 import { PRINT_CATALOG, PRINT_SEQUENCE } from "../slides/print";
+import { sections } from "../slides/shared";
 
 /*
  * Scenario entry: the printable set that `scripts/export-pdf.mjs` drives.

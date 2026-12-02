@@ -33,7 +33,8 @@ export function HarnessConceptSlide() {
         <p className="kicker accent">HARNESS · 给模型套上缰绳（流程控制）</p>
         <h2>模型只负责「算下一句」，现实却要「办成一件事」</h2>
         <p className="hc-editorial-lede">
-          拥有了模型这团智力生产力之后，近四年的核心演进只有一件事：在模型外层设计一套<strong>流程控制（Harness）</strong>，把单次接话变成闭环干活。
+          拥有了模型这团智力生产力之后，近四年的核心演进只有一件事：在模型外层设计一套
+          <strong>流程控制（Harness）</strong>，把单次接话变成闭环干活。
         </p>
       </div>
 
@@ -51,9 +52,13 @@ export function HarnessConceptSlide() {
       </div>
 
       <Reveal at={2} className="hc-equation-bar">
-        <span className="hc-eq-part">Model <i>智力生产力</i></span>
+        <span className="hc-eq-part">
+          Model <i>智力生产力</i>
+        </span>
         <span className="hc-eq-sym">+</span>
-        <span className="hc-eq-part is-accent">Harness <i>输入 · 思考 · 行动的流程控制</i></span>
+        <span className="hc-eq-part is-accent">
+          Harness <i>输入 · 思考 · 行动的流程控制</i>
+        </span>
         <span className="hc-eq-sym">=</span>
         <span className="hc-eq-result">今天所有的 AI 产品与 Agent 形态</span>
       </Reveal>

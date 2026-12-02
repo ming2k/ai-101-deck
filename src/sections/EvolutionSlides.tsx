@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useContext, useState, type PointerEvent } from "react";
+import { type PointerEvent, useContext, useState } from "react";
 import { useRenderSurface } from "../deck/mode";
-import { StepContext } from "../deck/Reveal";
 import { ease } from "../deck/motion";
+import { StepContext } from "../deck/Reveal";
 import { ERAS, HARNESS_EVENTS, N, xOf } from "./harnessData";
 
 export function HarnessTimelineSlide() {
@@ -85,7 +85,9 @@ export function HarnessTimelineSlide() {
                 <span className="htl-date tabular">{ev.date}</span>
                 <span className="htl-kind">{ev.kind}</span>
                 {ev.key && <span className="htl-kind is-key">里程碑</span>}
-                <span className="htl-era-chip">{era.year} · {era.label}</span>
+                <span className="htl-era-chip">
+                  {era.year} · {era.label}
+                </span>
               </div>
               <h3 className="htl-name">{ev.name}</h3>
               <p className="htl-headline">{ev.headline}</p>

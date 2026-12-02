@@ -1,9 +1,9 @@
-import { Readable } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { Readable } from "node:stream";
 import react from "@vitejs/plugin-react";
+import { defineConfig, loadEnv, type Plugin } from "vite";
+import { type AgentEnv, handleAgentRequest } from "./server/agent-handler.ts";
 import { BASE_PATH, DECK_CANONICAL } from "./site.config.mjs";
-import { handleAgentRequest, type AgentEnv } from "./server/agent-handler.ts";
 
 /** Headers that describe one connection, not the message: never forwarded through a proxy. */
 const HOP_BY_HOP = new Set([
@@ -64,9 +64,10 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
     // The built app asks for `${base}api/agent`; the dev middleware sees the path verbatim,
     // so strip the deployment prefix before matching. Without this the request would fall
     // through to Vite's SPA fallback and answer with HTML instead of JSON.
-    const path = base !== "/" && incoming.pathname.startsWith(base)
-      ? `/${incoming.pathname.slice(base.length)}`
-      : incoming.pathname;
+    const path =
+      base !== "/" && incoming.pathname.startsWith(base)
+        ? `/${incoming.pathname.slice(base.length)}`
+        : incoming.pathname;
     if (path !== "/api/agent") return next();
 
     const headers = new Headers();

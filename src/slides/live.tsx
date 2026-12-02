@@ -1,9 +1,9 @@
-import type { SlideBlueprint } from "../deck/compose";
 import { AgentDemo } from "../agent/AgentDemo";
+import type { SlideBlueprint } from "../deck/compose";
 import { HarnessTimelineSlide } from "../sections/EvolutionSlides";
 import { HARNESS_EVENTS } from "../sections/harnessData";
-import { SHARED_CATALOG } from "./shared";
 import { AGENT_LIVE_NOTES, HARNESS_TIMELINE_NOTES } from "./notes";
+import { SHARED_CATALOG } from "./shared";
 
 /*
  * Slides that need a live browser: the 30-step harness timeline and the agent demo.
@@ -13,7 +13,8 @@ import { AGENT_LIVE_NOTES, HARNESS_TIMELINE_NOTES } from "./notes";
 export const LIVE_CATALOG = {
   ...SHARED_CATALOG,
   "harness-timeline": {
-    section: "harness", steps: HARNESS_EVENTS.length - 1,
+    section: "harness",
+    steps: HARNESS_EVENTS.length - 1,
     notes: HARNESS_TIMELINE_NOTES,
     content: <HarnessTimelineSlide />,
   },

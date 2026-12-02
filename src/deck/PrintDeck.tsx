@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { PrintPreset } from "./mode";
 import { entryUrl } from "./entryUrls";
+import type { PrintPreset } from "./mode";
 import { SlideView } from "./SlideView";
 import type { Section, SlideDef } from "./types";
 
@@ -187,7 +187,11 @@ export function PrintDeck({ slides, sections, initialPreset }: Props) {
                     <p className="handout-notes-empty">本页无预设备注，可在下方记录现场要点。</p>
                   )}
                   <div className="handout-lines" aria-hidden>
-                    <i /><i /><i /><i /><i />
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                    <i />
                   </div>
                 </div>
               </section>

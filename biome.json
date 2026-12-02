@@ -7,7 +7,7 @@
     "defaultBranch": "main"
   },
   "files": {
-    "includes": ["**", "!dist/**", "!export/**", "!**/*.tsbuildinfo"]
+    "includes": ["**", "!dist", "!export", "!**/*.tsbuildinfo"]
   },
   "formatter": {
     "enabled": true,
@@ -32,7 +32,7 @@
   },
   "css": {
     "formatter": {
-      "quoteStyle": "double"
+      "enabled": false
     },
     "linter": {
       "enabled": false
@@ -63,14 +63,27 @@
   "overrides": [
     {
       "includes": ["src/assets/qr-codes.ts"],
-      "formatter": { "enabled": false }
+      "formatter": {
+        "enabled": false
+      }
     },
     {
       "includes": ["tests/**", "scripts/**"],
       "linter": {
         "rules": {
-          "suspicious": { "noExplicitAny": "off" }
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
         }
+      }
+    },
+    {
+      "includes": ["**/*.md", "**/*.css"],
+      "formatter": {
+        "enabled": false
+      },
+      "linter": {
+        "enabled": false
       }
     }
   ]

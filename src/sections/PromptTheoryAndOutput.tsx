@@ -93,16 +93,20 @@ export function PromptRomeSlide() {
             <p className="rome-card-quote is-weak">你大概会说：「{l.weak}」</p>
             <p className="rome-card-quote">改成：「{l.quote}」</p>
             <div className="rome-card-foot">
-              <p className="rome-card-pattern"><span>套用</span>{l.pattern}</p>
-              <p className="rome-card-check"><span>自查</span>{l.check}</p>
+              <p className="rome-card-pattern">
+                <span>套用</span>
+                {l.pattern}
+              </p>
+              <p className="rome-card-check">
+                <span>自查</span>
+                {l.check}
+              </p>
             </div>
           </div>
         ))}
       </div>
 
-      <p className="principle-takeaway">
-        目的 = 交付物 + 受众 + 验收标准——剩下的，交给引导和限制
-      </p>
+      <p className="principle-takeaway">目的 = 交付物 + 受众 + 验收标准——剩下的，交给引导和限制</p>
     </div>
   );
 }
@@ -197,7 +201,9 @@ export function PromptJargonSlide() {
             </div>
             <div className="jargon-swap">
               <span className="jargon-vague">「{row.vague}」</span>
-              <span className="jargon-arrow" aria-hidden>→</span>
+              <span className="jargon-arrow" aria-hidden>
+                →
+              </span>
               <div className="jargon-chips">
                 {row.terms.map((t) => (
                   <span key={t}>{t}</span>
@@ -264,9 +270,7 @@ export function OutputFormatSlide() {
         ))}
       </div>
 
-      <p className="principle-takeaway">
-        下次让它做汇报或梳理复杂信息，多加一句：「请输出成一个单文件 HTML 页面」
-      </p>
+      <p className="principle-takeaway">下次让它做汇报或梳理复杂信息，多加一句：「请输出成一个单文件 HTML 页面」</p>
     </div>
   );
 }
@@ -284,9 +288,7 @@ export function CopeWithAISlide() {
     <div className="layout layout-cope">
       <p className="kicker accent">我该怎么应对 AI</p>
       <h2>成为综合交叉的「复合型人才」</h2>
-      <p className="cope-lede">
-        AI 把单点技能的门槛拉平了——以前你得先学三年才能跨界，现在你一个人就是一支小团队
-      </p>
+      <p className="cope-lede">AI 把单点技能的门槛拉平了——以前你得先学三年才能跨界，现在你一个人就是一支小团队</p>
 
       <div className="cope-grid">
         {MOATS.map((m, i) => (

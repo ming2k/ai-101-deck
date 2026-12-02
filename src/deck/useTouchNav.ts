@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { type PointerEvent as ReactPointerEvent, useRef } from "react";
 
 type Options = {
   /** Off while the overview or another layer owns the screen. */

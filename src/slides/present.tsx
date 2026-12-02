@@ -19,7 +19,8 @@ export const PRESENT_CATALOG = {
     content: <ModelAudienceSlide />,
   },
   "open-floor": {
-    section: "close", bare: true,
+    section: "close",
+    bare: true,
     notes:
       "最后留一段自由时间，不做成正式的 Q&A。\n" +
       "可以请现场分享自己的用法、踩过的坑、好用的提示词或工作流，也可以随时提问。\n" +
@@ -67,4 +68,3 @@ export const PRESENT_SEQUENCE: readonly (keyof typeof PRESENT_CATALOG)[] = [
   "buy-cheaper",
   "sign-off",
 ];
-

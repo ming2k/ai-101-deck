@@ -1,8 +1,8 @@
-import type { SlideBlueprint } from "../deck/compose";
 import { AgentDemoPrintSlide } from "../agent/AgentDemoPrint";
+import type { SlideBlueprint } from "../deck/compose";
 import { HarnessTimelinePrintSlide } from "../sections/HarnessTimelinePrint";
-import { SHARED_CATALOG } from "./shared";
 import { AGENT_LIVE_NOTES, HARNESS_TIMELINE_NOTES } from "./notes";
+import { SHARED_CATALOG } from "./shared";
 
 /*
  * Scenario: the printable set that drives the PDF export.
@@ -55,4 +55,3 @@ export const PRINT_SEQUENCE: readonly (keyof typeof PRINT_CATALOG)[] = [
   "buy-cheaper",
   "sign-off",
 ];
-

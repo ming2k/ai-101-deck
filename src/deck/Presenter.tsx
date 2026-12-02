@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Stage } from "./Stage";
 import { SlideView } from "./SlideView";
+import { Stage } from "./Stage";
 import { postSync, subscribeSync } from "./sync";
 import { toggleTheme, useTheme } from "./theme";
+import type { Section, SlideDef } from "./types";
 import { move, useDeckNav } from "./useDeckNav";
 import { useKeys } from "./useKeys";
 import { useWakeLock } from "./useWakeLock";
-import type { Section, SlideDef } from "./types";
 
 type Props = { slides: SlideDef[]; sections: Section[] };
 
@@ -16,7 +16,9 @@ function readNoteSize(): number {
   try {
     const raw = Number(localStorage.getItem(NOTE_SIZE_KEY));
     if (Number.isFinite(raw) && raw >= 14 && raw <= 32) return raw;
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return 18;
 }
 
@@ -42,7 +44,11 @@ export function Presenter({ slides, sections }: Props) {
   const adjustNoteSize = (delta: number) => {
     setNoteSize((prev) => {
       const next = Math.max(14, Math.min(32, prev + delta));
-      try { localStorage.setItem(NOTE_SIZE_KEY, String(next)); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(NOTE_SIZE_KEY, String(next));
+      } catch {
+        /* ignore */
+      }
       return next;
     });
   };
@@ -59,19 +65,25 @@ export function Presenter({ slides, sections }: Props) {
 
   useKeys((e) => {
     switch (e.key) {
-      case "t": case "T":
+      case "t":
+      case "T":
         setStartedAt((s) => (s ? null : Date.now()));
         return true;
-      case "b": case "B": case ".":
+      case "b":
+      case "B":
+      case ".":
         toggleBlank();
         return true;
-      case "d": case "D":
+      case "d":
+      case "D":
         toggleTheme();
         return true;
-      case "+": case "=":
+      case "+":
+      case "=":
         adjustNoteSize(2);
         return true;
-      case "-": case "_":
+      case "-":
+      case "_":
         adjustNoteSize(-2);
         return true;
     }
@@ -93,8 +105,10 @@ export function Presenter({ slides, sections }: Props) {
   let pace = "按 T 开始计时";
   let paceClass = "";
   if (startedAt) {
-    if (elapsedMin > planEnd) { pace = `比计划慢 ${fmt(elapsedMin - planEnd)}`; paceClass = "is-behind"; }
-    else if (elapsedMin < planStart) pace = `比计划快 ${fmt(planStart - elapsedMin)}`;
+    if (elapsedMin > planEnd) {
+      pace = `比计划慢 ${fmt(elapsedMin - planEnd)}`;
+      paceClass = "is-behind";
+    } else if (elapsedMin < planStart) pace = `比计划快 ${fmt(planStart - elapsedMin)}`;
     else pace = "进度正常";
   }
 
@@ -130,17 +144,16 @@ export function Presenter({ slides, sections }: Props) {
           >
             {blank ? "恢复画面" : "黑屏"}
           </button>
-          <button
-            type="button"
-            className="presenter-btn"
-            onClick={() => toggleTheme()}
-            title="同步切换深浅色 (D)"
-          >
+          <button type="button" className="presenter-btn" onClick={() => toggleTheme()} title="同步切换深浅色 (D)">
             {theme === "dark" ? "切浅色" : "切深色"}
           </button>
           <div className="presenter-nav-group">
-            <button type="button" className="presenter-btn" onClick={nav.prev} title="上一步 (←)">←</button>
-            <button type="button" className="presenter-btn" onClick={nav.next} title="下一步 (→)">→</button>
+            <button type="button" className="presenter-btn" onClick={nav.prev} title="上一步 (←)">
+              ←
+            </button>
+            <button type="button" className="presenter-btn" onClick={nav.next} title="下一步 (→)">
+              →
+            </button>
           </div>
         </div>
 
@@ -149,17 +162,12 @@ export function Presenter({ slides, sections }: Props) {
         </div>
       </header>
 
-      {blank && (
-        <div className="presenter-blank-banner">
-          观众屏当前处于黑屏状态 · 按 B 或点击「恢复画面」继续
-        </div>
-      )}
+      {blank && <div className="presenter-blank-banner">观众屏当前处于黑屏状态 · 按 B 或点击「恢复画面」继续</div>}
 
       <main className="presenter-main">
         <section className="presenter-current">
           <div className="presenter-label">
-            当前 · 第 {nav.index + 1} / {slides.length} 页
-            {slide.steps ? ` · 第 ${nav.step} / ${slide.steps} 步` : ""}
+            当前 · 第 {nav.index + 1} / {slides.length} 页{slide.steps ? ` · 第 ${nav.step} / ${slide.steps} 步` : ""}
           </div>
           <Stage className="framed">
             <SlideView
@@ -192,8 +200,12 @@ export function Presenter({ slides, sections }: Props) {
           <div className="presenter-notes-head">
             <span className="presenter-label">备注</span>
             <div className="presenter-font-controls">
-              <button type="button" onClick={() => adjustNoteSize(-2)} title="缩小备注字号 (-)">A-</button>
-              <button type="button" onClick={() => adjustNoteSize(2)} title="放大备注字号 (+)">A+</button>
+              <button type="button" onClick={() => adjustNoteSize(-2)} title="缩小备注字号 (-)">
+                A-
+              </button>
+              <button type="button" onClick={() => adjustNoteSize(2)} title="放大备注字号 (+)">
+                A+
+              </button>
             </div>
           </div>
           <div className="presenter-notes" style={{ fontSize: `${noteSize}px` }}>

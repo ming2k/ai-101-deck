@@ -262,9 +262,7 @@ export async function handleAgentRequest(
   }
 
   const session =
-    typeof parsed.session === "string" && SESSION_PATTERN.test(parsed.session)
-      ? parsed.session
-      : "ai-101-deck-demo";
+    typeof parsed.session === "string" && SESSION_PATTERN.test(parsed.session) ? parsed.session : "ai-101-deck-demo";
 
   const base = env.OPENCODE_BASE_URL || DEFAULT_BASE_URL;
 
@@ -290,9 +288,7 @@ export async function handleAgentRequest(
   } catch (err) {
     const timedOut = (err as Error).name === "TimeoutError";
     console.error("[agent] upstream request failed:", err);
-    return timedOut
-      ? fail(504, "模型响应超时，请稍后再试")
-      : fail(502, "模型服务暂时不可用，请稍后再试");
+    return timedOut ? fail(504, "模型响应超时，请稍后再试") : fail(502, "模型服务暂时不可用，请稍后再试");
   }
 
   // The body read can also time out or be cut off: a completion is not done until the bytes
@@ -307,9 +303,7 @@ export async function handleAgentRequest(
     }
     const timedOut = (err as Error).name === "TimeoutError";
     console.error("[agent] upstream body read failed:", err);
-    return timedOut
-      ? fail(504, "模型响应超时，请稍后再试")
-      : fail(502, "模型服务暂时不可用，请稍后再试");
+    return timedOut ? fail(504, "模型响应超时，请稍后再试") : fail(502, "模型服务暂时不可用，请稍后再试");
   }
 
   // Only well-formed JSON crosses the boundary; a gateway HTML page must not reach the client

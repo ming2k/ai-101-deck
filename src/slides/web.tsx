@@ -36,4 +36,3 @@ export const WEB_SEQUENCE: readonly (keyof typeof LIVE_CATALOG)[] = [
   "buy-cheaper",
   "sign-off",
 ];
-

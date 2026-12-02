@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 /**
  * Browser smoke test for the built deck.
  *
@@ -15,7 +16,6 @@
  * Google Chrome, otherwise `npx playwright install chromium` satisfies it.
  */
 import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import { findChrome } from "./find-chrome.mjs";
@@ -67,7 +67,8 @@ try {
       failedRequests.push(`${page.url()}: ${req.url().replace(origin, "")}`);
     });
     page.on("response", (res) => {
-      if (res.status() >= 400) failedRequests.push(`${page.url()}: HTTP ${res.status()} ${res.url().replace(origin, "")}`);
+      if (res.status() >= 400)
+        failedRequests.push(`${page.url()}: HTTP ${res.status()} ${res.url().replace(origin, "")}`);
     });
   });
 
@@ -95,7 +96,11 @@ try {
     });
     check(`${path} renders`, snapshot.text.includes(expect), expect);
     check(`${path} fonts loaded`, snapshot.fonts === "loaded", snapshot.fonts);
-    check(`${path} lang + single h1`, snapshot.lang === "zh-CN" && snapshot.h1 === 1, `${snapshot.lang}/${snapshot.h1}`);
+    check(
+      `${path} lang + single h1`,
+      snapshot.lang === "zh-CN" && snapshot.h1 === 1,
+      `${snapshot.lang}/${snapshot.h1}`,
+    );
     check(`${path} every control named`, snapshot.unnamedControls === 0, String(snapshot.unnamedControls));
     check(`${path} every svg labelled or hidden`, snapshot.unnamedSvg === 0, String(snapshot.unnamedSvg));
     await page.close();
@@ -108,7 +113,9 @@ try {
   const landed = new URL(bare.url());
   check(
     "bare base URL resolves",
-    response.status() === 200 && landed.pathname === base && (await bare.evaluate(() => document.body.innerText.length)) > 0,
+    response.status() === 200 &&
+      landed.pathname === base &&
+      (await bare.evaluate(() => document.body.innerText.length)) > 0,
     `${landed.pathname} ${response.status()}`,
   );
   await bare.close();
@@ -123,7 +130,10 @@ try {
   const page = await context.newPage();
   await page.goto(`${root}#/pretrain/2`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
-  check("deep link lands on the slide and step", (await page.evaluate(() => document.body.innerText)).includes("第 2 步"));
+  check(
+    "deep link lands on the slide and step",
+    (await page.evaluate(() => document.body.innerText)).includes("第 2 步"),
+  );
   await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(200);
   const moved = (await page.evaluate(() => location.hash)).length > 2;
@@ -131,7 +141,10 @@ try {
   await page.keyboard.press("g");
   await page.waitForTimeout(400);
   check("overview dialog opens on G", await page.evaluate(() => !!document.querySelector('[role="dialog"]')));
-  check("focus moves into the dialog", await page.evaluate(() => !!document.querySelector('[role="dialog"]')?.contains(document.activeElement)));
+  check(
+    "focus moves into the dialog",
+    await page.evaluate(() => !!document.querySelector('[role="dialog"]')?.contains(document.activeElement)),
+  );
   await page.keyboard.press("Escape");
   const closed = await page
     .waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 3000 })
@@ -140,7 +153,10 @@ try {
   check("escape closes the dialog", closed);
   await page.keyboard.press("d");
   await page.waitForTimeout(200);
-  check("theme toggle writes html[data-theme]", (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark");
+  check(
+    "theme toggle writes html[data-theme]",
+    (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark",
+  );
 
   // The closing page is printed, mailed and photographed: its text must match its QR payload.
   await page.goto(`${root}#/sign-off`, { waitUntil: "networkidle" });
@@ -151,7 +167,11 @@ try {
   }));
   const deckUrl = signOff.labels.find((label) => label.includes("演示文档")) ?? "";
   const printed = signOff.text.match(/hihusky\.com\/ai-101-deck/)?.[0] ?? "";
-  check("sign-off prints the address its code encodes", deckUrl.includes("https://hihusky.com/ai-101-deck") && printed === "hihusky.com/ai-101-deck", printed);
+  check(
+    "sign-off prints the address its code encodes",
+    deckUrl.includes("https://hihusky.com/ai-101-deck") && printed === "hihusky.com/ai-101-deck",
+    printed,
+  );
   check("sign-off shows both codes", signOff.labels.length === 2, String(signOff.labels.length));
   await page.close();
 
@@ -163,5 +183,7 @@ try {
 }
 
 console.log(results.join("\n"));
-console.log(failures === 0 ? `\n✓ 全部通过（${results.length} 项）` : `\n✗ ${failures} 项失败（共 ${results.length} 项）`);
+console.log(
+  failures === 0 ? `\n✓ 全部通过（${results.length} 项）` : `\n✗ ${failures} 项失败（共 ${results.length} 项）`,
+);
 process.exit(failures === 0 ? 0 : 1);

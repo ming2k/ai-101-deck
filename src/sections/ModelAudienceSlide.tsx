@@ -11,9 +11,7 @@ export function ModelAudienceSlide() {
         <span className="kicker accent">INTERACTION · 现场互动</span>
       </div>
       <h1 className="model-ask-title">大家都知道哪些模型？</h1>
-      <p className="model-ask-sub">
-        平时在用的、或者只是听过名字的，都可以说说看
-      </p>
+      <p className="model-ask-sub">平时在用的、或者只是听过名字的，都可以说说看</p>
     </div>
   );
 }

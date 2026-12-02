@@ -45,7 +45,9 @@ export function QuestionWall() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.42, delay: isThumb ? 0 : i * 0.05, ease }}
           >
-            <span className="qwall-watermark tabular" aria-hidden>{q.num}</span>
+            <span className="qwall-watermark tabular" aria-hidden>
+              {q.num}
+            </span>
             <p className="qwall-text">{q.text}</p>
           </motion.div>
         ))}
@@ -146,11 +148,7 @@ export function AIHistorySlide() {
 
       <div className="ai-history-grid">
         {AI_EXPLORATION.map((stage, i) => (
-          <Reveal
-            key={stage.era}
-            at={i}
-            className={`ai-history-card ${stage.highlight ? "is-accent" : ""}`}
-          >
+          <Reveal key={stage.era} at={i} className={`ai-history-card ${stage.highlight ? "is-accent" : ""}`}>
             <div className="ai-history-top">
               <span className="ai-history-era tabular">{stage.era}</span>
               <span className="ai-history-tag">{stage.tag}</span>
@@ -237,7 +235,8 @@ export function WhatIsModel() {
       <Reveal at={3} className="model-conclusion">
         <div className="model-conclusion-badge">AI 里的 Model = 第三种</div>
         <p>
-          天气模型吃进气象数据，预测下一场雨；AI 模型吃进人类文字，只做一件事——<strong>根据上文，预测「下一个最可能出现的词」</strong>。
+          天气模型吃进气象数据，预测下一场雨；AI 模型吃进人类文字，只做一件事——
+          <strong>根据上文，预测「下一个最可能出现的词」</strong>。
         </p>
       </Reveal>
     </div>
@@ -342,9 +341,13 @@ export function ModelRosterSlide() {
           <h2>你听过的名字，背后其实是这张全家福</h2>
         </div>
         <p className="roster-legend">
-          <span><b>厂商</b>（造发动机的公司）</span>
+          <span>
+            <b>厂商</b>（造发动机的公司）
+          </span>
           <span>→</span>
-          <span><b>模型</b>（底下那颗脑子）</span>
+          <span>
+            <b>模型</b>（底下那颗脑子）
+          </span>
         </p>
       </div>
 
@@ -357,9 +360,7 @@ export function ModelRosterSlide() {
                   <img src={assetUrl(v.companyLogo)} alt={v.company} className="roster-logo is-company" />
                 )}
                 <img src={assetUrl(v.modelLogo)} alt={v.brand} className="roster-logo is-model" />
-                {v.extraLogo && (
-                  <img src={assetUrl(v.extraLogo)} alt="" className="roster-logo is-company" />
-                )}
+                {v.extraLogo && <img src={assetUrl(v.extraLogo)} alt="" className="roster-logo is-company" />}
               </div>
               <div className="roster-title-group">
                 <div className="roster-company-row">
@@ -372,7 +373,9 @@ export function ModelRosterSlide() {
 
             <div className="roster-models">
               {v.flagships.map((m) => (
-                <span key={m} className="roster-chip">{m}</span>
+                <span key={m} className="roster-chip">
+                  {m}
+                </span>
               ))}
             </div>
 
@@ -412,9 +415,7 @@ export function InternMetaphor() {
     <div className="layout layout-intern">
       <p className="kicker accent">模型为什么能工作</p>
       <h2>把它想成「小黑屋里的实习生」</h2>
-      <p className="intern-sub">
-        屋里没窗、没电话；你只能从门缝塞纸条，他看完写回条
-      </p>
+      <p className="intern-sub">屋里没窗、没电话；你只能从门缝塞纸条，他看完写回条</p>
       <div className="intern-grid">
         {TRAITS.map((t, i) => (
           <Reveal key={t.title} at={i + 1} className="intern-card">
@@ -427,9 +428,7 @@ export function InternMetaphor() {
           </Reveal>
         ))}
       </div>
-      <p className="intern-caveat">
-        这只是比喻，它不是人——没有真实想法，也没有真的记忆
-      </p>
+      <p className="intern-caveat">这只是比喻，它不是人——没有真实想法，也没有真的记忆</p>
     </div>
   );
 }
@@ -650,7 +649,9 @@ export function PosttrainSlide() {
               <p>{item.desc}</p>
             </div>
             {i < POSTTRAIN_FLOW.length - 1 && (
-              <span className="pt-flow-arrow" aria-hidden>→</span>
+              <span className="pt-flow-arrow" aria-hidden>
+                →
+              </span>
             )}
           </div>
         ))}
@@ -727,13 +728,19 @@ export function ContextSlide() {
       <div className="ctx-body">
         <div className="ctx-window">
           <div className="ctx-window-bar">
-            <span className="ctx-dots" aria-hidden><i /><i /><i /></span>
+            <span className="ctx-dots" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
             <code>context-window</code>
             <em>这一次对话</em>
           </div>
 
           <div className="ctx-window-body">
-            <span className="ctx-watermark" aria-hidden>CTX</span>
+            <span className="ctx-watermark" aria-hidden>
+              CTX
+            </span>
 
             <div className="ctx-note">
               <span className="ctx-note-tag">看得见 · 这一张纸</span>

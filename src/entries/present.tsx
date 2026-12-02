@@ -1,6 +1,6 @@
+import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { MotionConfig } from "motion/react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4";
 import "@fontsource-variable/noto-serif-sc";
@@ -8,12 +8,12 @@ import "@fontsource-variable/noto-sans-sc";
 import "../styles.css";
 import { composeSlides } from "../deck/compose";
 import { Deck } from "../deck/Deck";
-import { DeckModeContext } from "../deck/mode";
 import { isPresenterSearch } from "../deck/entryUrls";
+import { DeckModeContext } from "../deck/mode";
 import { Presenter } from "../deck/Presenter";
 import { initTheme } from "../deck/theme";
-import { sections } from "../slides/shared";
 import { PRESENT_CATALOG, PRESENT_SEQUENCE } from "../slides/present";
+import { sections } from "../slides/shared";
 
 /*
  * Scenario entry: the in-room talk. One bundle serves both windows — the audience screen
@@ -31,11 +31,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <DeckModeContext.Provider value={mode}>
       <MotionConfig reducedMotion="user">
-        {presenter ? (
-          <Presenter slides={slides} sections={sections} />
-        ) : (
-          <Deck slides={slides} sections={sections} />
-        )}
+        {presenter ? <Presenter slides={slides} sections={sections} /> : <Deck slides={slides} sections={sections} />}
       </MotionConfig>
     </DeckModeContext.Provider>
   </StrictMode>,

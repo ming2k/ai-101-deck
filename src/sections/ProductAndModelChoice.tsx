@@ -29,9 +29,7 @@ export function ProductChoiceSlide() {
         </p>
       </Reveal>
 
-      <p className="principle-takeaway">
-        选产品的第一导向，永远是背后那颗模型够不够强
-      </p>
+      <p className="principle-takeaway">选产品的第一导向，永远是背后那颗模型够不够强</p>
     </div>
   );
 }
@@ -58,9 +56,7 @@ export function ModelEvalSlide() {
             <span className="em-en">BENCHMARK</span>
           </div>
           <h3>标准化考试 · 跑分</h3>
-          <p className="em-def">
-            把模型拉去做同一套题：数学、科学推理、代码、多模态。分数越高，说明这类题越拿手。
-          </p>
+          <p className="em-def">把模型拉去做同一套题：数学、科学推理、代码、多模态。分数越高，说明这类题越拿手。</p>
           <div className="em-chips">
             {BENCHMARKS.map((b) => (
               <span key={b}>{b}</span>
@@ -77,9 +73,7 @@ export function ModelEvalSlide() {
             <span className="em-en">ELO</span>
           </div>
           <h3>盲测擂台 · 人类投票</h3>
-          <p className="em-def">
-            同一个问题，两个匿名模型各答一版；人类盲选更好的那个，像下棋一样累计 Elo 分。
-          </p>
+          <p className="em-def">同一个问题，两个匿名模型各答一版；人类盲选更好的那个，像下棋一样累计 Elo 分。</p>
           <div className="em-duel">
             <div className="em-duel-row">
               <span>模型 A</span>
@@ -157,9 +151,7 @@ export function ModelExperienceSlide() {
       <div className="ux-head">
         <p className="kicker accent">模型对用户体验的影响</p>
         <h2>同样聪明，用起来可能天差地别</h2>
-        <p className="ux-lede">
-          跑分只回答「谁更聪明」；每天用起来爽不爽，还要看下面三个指标。
-        </p>
+        <p className="ux-lede">跑分只回答「谁更聪明」；每天用起来爽不爽，还要看下面三个指标。</p>
       </div>
 
       <div className="ux-grid">
@@ -177,9 +169,7 @@ export function ModelExperienceSlide() {
         ))}
       </div>
 
-      <p className="principle-takeaway">
-        跑分决定谁更聪明，这三个指标决定谁更好用
-      </p>
+      <p className="principle-takeaway">跑分决定谁更聪明，这三个指标决定谁更好用</p>
     </div>
   );
 }
@@ -237,9 +227,7 @@ export function ModelMetricsSlide() {
       <div className="uxd-head">
         <p className="kicker accent">三个体验指标 · 拆开看</p>
         <h2>等多久 · 读多快 · 花多少</h2>
-        <p className="uxd-lede">
-          同一个模型，换个任务、拉长上下文，体感可能完全不一样。
-        </p>
+        <p className="uxd-lede">同一个模型，换个任务、拉长上下文，体感可能完全不一样。</p>
       </div>
 
       <div className="uxd-grid">
@@ -264,18 +252,18 @@ export function ModelMetricsSlide() {
             </div>
 
             <p className="uxd-note">
-              <b>会变差：</b>{d.down}
+              <b>会变差：</b>
+              {d.down}
             </p>
             <p className="uxd-tip">
-              <b>怎么用：</b>{d.tip}
+              <b>怎么用：</b>
+              {d.tip}
             </p>
           </div>
         ))}
       </div>
 
-      <p className="principle-takeaway">
-        总等待 ≈ 首字延迟 + 输出长度 ÷ 出字速度；缓存命中，则把重复计算直接省掉
-      </p>
+      <p className="principle-takeaway">总等待 ≈ 首字延迟 + 输出长度 ÷ 出字速度；缓存命中，则把重复计算直接省掉</p>
     </div>
   );
 }

@@ -28,9 +28,7 @@ export function useDialogFocus<T extends HTMLElement>(onClose: () => void) {
     if (!node) return;
 
     const items = () =>
-      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.getClientRects().length > 0,
-      );
+      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.getClientRects().length > 0);
 
     (items()[0] ?? node).focus();
 

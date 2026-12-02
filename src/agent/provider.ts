@@ -158,9 +158,7 @@ function humanizeHttpError(status: number, rawMsg?: string): string {
   return rawMsg ? `HTTP ${status}：${rawMsg}` : `服务返回错误（HTTP ${status}）`;
 }
 
-export type VerifyResult =
-  | { ok: true; latencyMs: number }
-  | { ok: false; message: string };
+export type VerifyResult = { ok: true; latencyMs: number } | { ok: false; message: string };
 
 /**
  * Send a tiny chat completion probe directly to the configured provider to confirm

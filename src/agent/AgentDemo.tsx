@@ -1,28 +1,20 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { assetUrl, useRenderSurface } from "../deck/mode";
+import { EXAMPLES, type HomeState, homeBrief, INITIAL_HOME, SYSTEM_PROMPT, TOOL_SCHEMAS, TOOLS } from "./config";
+import { HomeScene, LogLine } from "./HomeScene";
 import {
-  EXAMPLES,
-  INITIAL_HOME,
-  SYSTEM_PROMPT,
-  TOOLS,
-  TOOL_SCHEMAS,
-  homeBrief,
-  type HomeState,
-} from "./config";
-import {
-  PROVIDER_PRESETS,
+  type CustomProviderConfig,
   callCustomProvider,
   clearProviderConfig,
   defaultProviderConfig,
   loadProviderConfig,
+  PROVIDER_PRESETS,
+  type ProviderPresetId,
   probeServerAgent,
   saveProviderConfig,
   verifyProviderConfig,
-  type CustomProviderConfig,
-  type ProviderPresetId,
 } from "./provider";
 import { planReplay, type ReplayLogEntry } from "./replay";
-import { HomeScene, LogLine } from "./HomeScene";
 
 /* ── The agent loop ─────────────────────────────────────────
    1. send prompt + history + tools to server proxy / BYOK provider / replay
@@ -47,17 +39,22 @@ const MUSIC = assetUrl("/music/nobody-knows.mp3");
 
 function argSummary(name: string, args: Record<string, unknown>) {
   switch (name) {
-    case "set_light": return args.on ? "on: true · 开灯" : "on: false · 关灯";
-    case "set_curtain": return args.open ? "open: true · 拉开" : "open: false · 拉上";
-    case "set_speaker": return args.on ? "on: true · 打开" : "on: false · 关闭";
-    case "play_music": return "播放《Nobody Knows》";
-    case "pause_music": return "暂停播放";
-    default: return JSON.stringify(args);
+    case "set_light":
+      return args.on ? "on: true · 开灯" : "on: false · 关灯";
+    case "set_curtain":
+      return args.open ? "open: true · 拉开" : "open: false · 拉上";
+    case "set_speaker":
+      return args.on ? "on: true · 打开" : "on: false · 关闭";
+    case "play_music":
+      return "播放《Nobody Knows》";
+    case "pause_music":
+      return "暂停播放";
+    default:
+      return JSON.stringify(args);
   }
 }
 
 /* ── Dedicated static print slide for the print channel ───── */
-
 
 /* ── Live / BYOK / Replay interactive agent demo ──────────── */
 
@@ -109,7 +106,9 @@ export function AgentDemo() {
         setEngine((cur) => (cur === "probing" ? (saved.verified ? "custom" : "setup") : cur));
       }
     });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, [isStatic]);
 
   useEffect(() => {
@@ -152,8 +151,15 @@ export function AgentDemo() {
     audioUnlocked.current = true;
     a.muted = true;
     a.play()
-      .then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
-      .catch(() => { a.muted = false; audioUnlocked.current = false; });
+      .then(() => {
+        a.pause();
+        a.currentTime = 0;
+        a.muted = false;
+      })
+      .catch(() => {
+        a.muted = false;
+        audioUnlocked.current = false;
+      });
   }
 
   function pickPreset(id: ProviderPresetId) {
@@ -349,7 +355,11 @@ export function AgentDemo() {
 
           for (const call of msg.tool_calls) {
             let args: Record<string, unknown> = {};
-            try { args = JSON.parse(call.function.arguments || "{}"); } catch { /* keep empty */ }
+            try {
+              args = JSON.parse(call.function.arguments || "{}");
+            } catch {
+              /* keep empty */
+            }
             const def = TOOLS.find((t) => t.name === call.function.name);
             push({
               kind: "act",
@@ -414,7 +424,8 @@ export function AgentDemo() {
           <h2>一个会照顾家的 Agent</h2>
         </div>
         <p className="agent-head-note">
-          灯 · 窗帘 · 音箱，都只是三个普通的开关。<br />
+          灯 · 窗帘 · 音箱，都只是三个普通的开关。
+          <br />
           看看模型怎么自己决定：先调哪个、再调哪个。
         </p>
       </div>
@@ -433,7 +444,8 @@ export function AgentDemo() {
                 disabled={isStatic}
                 title="关掉工具，看看只有提示词会怎样"
               >
-                <i />工具 {toolsOn ? "已接上" : "已拔掉"}
+                <i />
+                工具 {toolsOn ? "已接上" : "已拔掉"}
               </button>
               <span className="agent-toolcount">{TOOLS.length} 个工具</span>
             </div>
@@ -451,7 +463,9 @@ export function AgentDemo() {
                 <i className="agent-status-dot" />
                 {statusBadge.label}
               </button>
-              <button className="agent-reset" onClick={reset} disabled={isStatic || busy}>重来</button>
+              <button className="agent-reset" onClick={reset} disabled={isStatic || busy}>
+                重来
+              </button>
             </div>
           </div>
 
@@ -505,16 +519,14 @@ export function AgentDemo() {
                         setDraft((d) => ({ ...d, apiKey: e.target.value, verified: false }));
                         setVerifyFeedback(null);
                       }}
-                      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") e.currentTarget.blur();
+                      }}
                       placeholder={currentPreset.keyPlaceholder}
                       autoComplete="off"
                       spellCheck={false}
                     />
-                    <button
-                      type="button"
-                      className="agent-key-toggle"
-                      onClick={() => setShowKey((s) => !s)}
-                    >
+                    <button type="button" className="agent-key-toggle" onClick={() => setShowKey((s) => !s)}>
                       {showKey ? "隐藏" : "显示"}
                     </button>
                   </div>
@@ -530,7 +542,9 @@ export function AgentDemo() {
                         setDraft((d) => ({ ...d, baseUrl: e.target.value, verified: false }));
                         setVerifyFeedback(null);
                       }}
-                      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") e.currentTarget.blur();
+                      }}
                       placeholder="https://api.deepseek.com/v1"
                       spellCheck={false}
                     />
@@ -545,7 +559,9 @@ export function AgentDemo() {
                         setDraft((d) => ({ ...d, model: e.target.value, verified: false }));
                         setVerifyFeedback(null);
                       }}
-                      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") e.currentTarget.blur();
+                      }}
                       placeholder="deepseek-chat"
                       spellCheck={false}
                     />
@@ -593,11 +609,7 @@ export function AgentDemo() {
                   )}
 
                   {provider.apiKey && (
-                    <button
-                      type="button"
-                      className="agent-link-btn is-danger"
-                      onClick={handleClearKey}
-                    >
+                    <button type="button" className="agent-link-btn is-danger" onClick={handleClearKey}>
                       清除本地 Key
                     </button>
                   )}
@@ -612,14 +624,24 @@ export function AgentDemo() {
                     <b>对家说一句话</b>
                     <span>比如：「把窗帘拉开，放一首 Nobody Knows」</span>
                     <div className="agent-empty-loop">
-                      <span>REASON 想</span><i>→</i>
-                      <span>ACT 做</span><i>→</i>
-                      <span>OBSERVE 看</span><i>↺</i>
+                      <span>REASON 想</span>
+                      <i>→</i>
+                      <span>ACT 做</span>
+                      <i>→</i>
+                      <span>OBSERVE 看</span>
+                      <i>↺</i>
                     </div>
                   </div>
                 )}
-                {log.map((e, i) => <LogLine key={i} e={e} animate={!isStatic} />)}
-                {busy && <p className="agent-busy"><span />模型正在想下一步</p>}
+                {log.map((e, i) => (
+                  <LogLine key={i} e={e} animate={!isStatic} />
+                ))}
+                {busy && (
+                  <p className="agent-busy">
+                    <span />
+                    模型正在想下一步
+                  </p>
+                )}
                 <div ref={logEnd} />
               </div>
 
@@ -632,7 +654,10 @@ export function AgentDemo() {
               </div>
               <form
                 className="agent-input"
-                onSubmit={(e) => { e.preventDefault(); run(input); }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(input);
+                }}
               >
                 <input
                   ref={inputRef}

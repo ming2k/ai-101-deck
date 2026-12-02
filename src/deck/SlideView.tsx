@@ -1,4 +1,4 @@
-import { RenderSurfaceContext, type RenderSurface } from "./mode";
+import { type RenderSurface, RenderSurfaceContext } from "./mode";
 import { StepContext } from "./Reveal";
 import type { Section, SlideDef } from "./types";
 

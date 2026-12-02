@@ -90,7 +90,9 @@ export function HarnessExtension() {
         {ITEMS.map((item) => (
           <motion.article key={item.file} className={`hx-card is-${item.kind}`} variants={CARD}>
             <div className="hx-card-head">
-              <span className="hx-icon"><HarnessIcon kind={item.kind} /></span>
+              <span className="hx-icon">
+                <HarnessIcon kind={item.kind} />
+              </span>
               <div className="hx-title">
                 <code>{item.file}</code>
                 <h3>{item.title}</h3>
@@ -115,7 +117,9 @@ export function HarnessExtension() {
             <div className="hx-use">
               <span>常见内容</span>
               <div>
-                {item.use.map((u) => <em key={u}>{u}</em>)}
+                {item.use.map((u) => (
+                  <em key={u}>{u}</em>
+                ))}
               </div>
             </div>
 

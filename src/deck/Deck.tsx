@@ -1,15 +1,17 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { slideAnnouncement } from "./a11y";
-import { Stage } from "./Stage";
-import { SlideView } from "./SlideView";
-import { Overview } from "./Overview";
-import { RotateGate } from "./RotateGate";
-import { ShortcutHelpModal, WebHud } from "./WebHud";
+import { entryUrl } from "./entryUrls";
 import { FullscreenIcon } from "./icons";
 import { useDeckMode } from "./mode";
-import { entryUrl } from "./entryUrls";
+import { slideEnter, slideExit } from "./motion";
+import { Overview } from "./Overview";
+import { RotateGate } from "./RotateGate";
+import { SlideView } from "./SlideView";
+import { Stage } from "./Stage";
 import { postSync, subscribeSync } from "./sync";
+import { getTheme, toggleTheme, useTheme } from "./theme";
+import type { Section, SlideDef } from "./types";
 import { useDeckNav } from "./useDeckNav";
 import { useFullscreen } from "./useFullscreen";
 import { useKeys } from "./useKeys";
@@ -17,9 +19,7 @@ import { useMediaQuery } from "./useMediaQuery";
 import { usePhonePortrait } from "./usePhonePortrait";
 import { useTouchNav } from "./useTouchNav";
 import { useWakeLock } from "./useWakeLock";
-import { getTheme, toggleTheme, useTheme } from "./theme";
-import { slideEnter, slideExit } from "./motion";
-import type { Section, SlideDef } from "./types";
+import { ShortcutHelpModal, WebHud } from "./WebHud";
 
 type Props = { slides: SlideDef[]; sections: Section[] };
 
@@ -89,31 +89,45 @@ export function Deck({ slides, sections }: Props) {
   const touch = useTouchNav({
     enabled: !overview && !showHelp,
     onSwipe: (dir) => {
-      if (blank) { toggleBlank(); return; }
-      if (dir === 1) nav.next(); else nav.prev();
+      if (blank) {
+        toggleBlank();
+        return;
+      }
+      if (dir === 1) nav.next();
+      else nav.prev();
     },
     onTap: (x) => {
-      if (blank) { toggleBlank(); return; }
-      if (x < window.innerWidth * 0.25) nav.prev(); else nav.next();
+      if (blank) {
+        toggleBlank();
+        return;
+      }
+      if (x < window.innerWidth * 0.25) nav.prev();
+      else nav.next();
     },
   });
 
   useKeys((e) => {
     switch (e.key) {
-      case "f": case "F":
+      case "f":
+      case "F":
         toggleFullscreen();
         return true;
-      case "d": case "D":
+      case "d":
+      case "D":
         toggleTheme();
         return true;
-      case "b": case "B": case ".":
+      case "b":
+      case "B":
+      case ".":
         toggleBlank();
         return true;
-      case "g": case "G":
+      case "g":
+      case "G":
         setShowHelp(false);
         setOverview((o) => !o);
         return true;
-      case "h": case "H":
+      case "h":
+      case "H":
         setHudEnabled((v) => !v);
         return true;
       case "?":
@@ -121,11 +135,21 @@ export function Deck({ slides, sections }: Props) {
         setShowHelp((v) => !v);
         return true;
       case "Escape":
-        if (showHelp) { setShowHelp(false); return true; }
-        if (overview) { setOverview(false); return true; }
-        if (blank) { toggleBlank(); return true; }
+        if (showHelp) {
+          setShowHelp(false);
+          return true;
+        }
+        if (overview) {
+          setOverview(false);
+          return true;
+        }
+        if (blank) {
+          toggleBlank();
+          return true;
+        }
         return false;
-      case "p": case "P":
+      case "p":
+      case "P":
         // The speaker console is part of the talk entry; the reading entry never links to it.
         if (!isPresent) return false;
         openPresenter();
@@ -137,11 +161,7 @@ export function Deck({ slides, sections }: Props) {
   const slide = slides[nav.index];
   const section = sections.find((s) => s.id === slide.section);
   const reduced = useReducedMotion();
-  const deckClass = [
-    "deck",
-    mode === "web" ? "is-web" : "is-present",
-    isPresent && idle ? "cursor-hidden" : "",
-  ]
+  const deckClass = ["deck", mode === "web" ? "is-web" : "is-present", isPresent && idle ? "cursor-hidden" : ""]
     .filter(Boolean)
     .join(" ");
 
@@ -190,7 +210,10 @@ export function Deck({ slides, sections }: Props) {
               slides={slides}
               sections={sections}
               current={nav.index}
-              onPick={(i) => { nav.goTo(i); setOverview(false); }}
+              onPick={(i) => {
+                nav.goTo(i);
+                setOverview(false);
+              }}
               onClose={() => setOverview(false)}
             />
           )}

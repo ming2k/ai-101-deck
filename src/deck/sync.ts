@@ -11,8 +11,7 @@ export type DeckSyncMessage =
 
 const CHANNEL_NAME = "ai-101-deck-v2";
 
-const channel =
-  typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL_NAME) : null;
+const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL_NAME) : null;
 
 export function postSync(msg: DeckSyncMessage) {
   try {

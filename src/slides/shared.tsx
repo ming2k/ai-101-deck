@@ -1,9 +1,11 @@
+import { AgentIntro, AgentRecipe } from "../agent/AgentSlides";
+import { HarnessExtension } from "../agent/HarnessExtension";
 import type { SlideBlueprint } from "../deck/compose";
 import type { Section } from "../deck/types";
 import { Title } from "../layouts";
-import { AgentIntro, AgentRecipe } from "../agent/AgentSlides";
-import { HarnessExtension } from "../agent/HarnessExtension";
 import { PromptToolkit } from "../prompt/PromptSlides";
+import { BuyingGuideSlide } from "../sections/BuyingGuideSlide";
+import { HarnessConceptSlide } from "../sections/HarnessConcept";
 import {
   AIHistorySlide,
   ContextSlide,
@@ -16,7 +18,6 @@ import {
   WhatIsAI,
   WhatIsModel,
 } from "../sections/IntroAndPrinciples";
-import { HarnessConceptSlide } from "../sections/HarnessConcept";
 import {
   ModelEvalSlide,
   ModelExperienceSlide,
@@ -29,7 +30,6 @@ import {
   PromptJargonSlide,
   PromptRomeSlide,
 } from "../sections/PromptTheoryAndOutput";
-import { BuyingGuideSlide } from "../sections/BuyingGuideSlide";
 import { SignOffSlide } from "../sections/SignOffSlide";
 
 /*
@@ -52,7 +52,8 @@ export const sections: Section[] = [
 
 export const SHARED_CATALOG = {
   title: {
-    section: "open", bare: true,
+    section: "open",
+    bare: true,
     notes:
       "停在封面破冰，不急着翻页。\n" +
       "「今天不讲代码，也不考试。只有一个要求：待会儿举手别害羞。」\n" +
@@ -69,7 +70,8 @@ export const SHARED_CATALOG = {
 
   // ── Act 1 · Models and principles ─────────────────────────
   "what-is-ai": {
-    section: "model", steps: 2,
+    section: "model",
+    steps: 2,
     notes:
       "第一问：AI 到底是什么？先把缩写拆开：Artificial（人造的）+ Intelligence（智能）。\n" +
       "点一下：不是计算器那种死算，而是像人一样能理解、能推理、能举一反三。\n" +
@@ -77,7 +79,8 @@ export const SHARED_CATALOG = {
     content: <WhatIsAI />,
   },
   "ai-history": {
-    section: "model", steps: 2,
+    section: "model",
+    steps: 2,
     notes:
       "为了造出这种「人造智能」，人类探索了整整七十年：\n" +
       "第一阶段（1950–1956）：图灵提出图灵测试，达特茅斯会议正式命名 AI。\n" +
@@ -86,7 +89,8 @@ export const SHARED_CATALOG = {
     content: <AIHistorySlide />,
   },
   "what-is-model": {
-    section: "model", steps: 3,
+    section: "model",
+    steps: 3,
     notes:
       "Model 是什么？英语里它有三个常见意思：T 台上的时装模特、风洞航模和建筑沙盘这种实体缩比模型，还有科学里的「预测机器」——比如天气预报给大气建模、导航给路况建模。\n" +
       "点最后一下：AI 里的 Model 就是第三种。天气模型预测下一场雨，AI 模型则只做一件事——根据上文，预测下一个最可能出现的词。",
@@ -102,7 +106,8 @@ export const SHARED_CATALOG = {
     content: <ModelRosterSlide />,
   },
   intern: {
-    section: "model", steps: 3,
+    section: "model",
+    steps: 3,
     notes:
       "那一台「只猜下一个词」的预测机器，为什么能像人一样工作？用「小黑屋里的实习生」装下三个机制：\n" +
       "① 读遍全网（预训练）② 想讨你欢心（后训练）③ 没出过门（上下文）。\n" +
@@ -110,14 +115,16 @@ export const SHARED_CATALOG = {
     content: <InternMetaphor />,
   },
   pretrain: {
-    section: "model", steps: 2,
+    section: "model",
+    steps: 2,
     notes:
       "「今天天气真 ___」，大家脱口而出「好」。大模型做的就是这件事：一次只猜下一个词。\n" +
       "为了猜得准，它被迫学会语法、常识和套路——但它学的是「什么词最像会出现在这里」，不是「什么是真的」。",
     content: <PretrainSlide />,
   },
   "scaling-law": {
-    section: "model", steps: 2,
+    section: "model",
+    steps: 2,
     notes:
       "预训练是怎么决定模型智力的？靠的就是 Scaling Law（规模定律，俗称大力出奇迹）。\n" +
       "就像培养一个读书人，模型的聪明程度取决于三根杠杆：读了多少书（数据量）、脑容量有多大（参数量）、反复消化了多久（训练算力）。\n" +
@@ -126,7 +133,8 @@ export const SHARED_CATALOG = {
     content: <ScalingLawSlide />,
   },
   posttrain: {
-    section: "model", steps: 2,
+    section: "model",
+    steps: 2,
     notes:
       "后训练（RLHF）的流程其实非常简单，就四步：\n" +
       "① 同一个问题让模型生成多个回答 → ② 人类标注员对比打分 → ③ 训练一个打分模型自动算分 → ④ 根据得分微调模型，分高的答法提高概率，分低的降低概率。\n" +
@@ -135,7 +143,8 @@ export const SHARED_CATALOG = {
     content: <PosttrainSlide />,
   },
   context: {
-    section: "model", steps: 3,
+    section: "model",
+    steps: 3,
     notes:
       "第三个机制是上下文：它只看得见你刚从门缝塞进去的那张纸条。\n" +
       "这就是为什么换新窗口它会忘、不知道今天的新闻、纸条没写的事只能靠猜。\n" +
@@ -145,7 +154,8 @@ export const SHARED_CATALOG = {
 
   // ── Act 2 · Putting a harness on the model (process control) ──
   "harness-concept": {
-    section: "harness", steps: 2,
+    section: "harness",
+    steps: 2,
     notes:
       "模型本身只负责「给一段字、算下一句」，但现实里的任务需要「办成一件事」。\n" +
       "所以拥有了模型这团智力生产力之后，接下来最重要的就是 Harness（流程控制）——在模型外层管住三件事：\n" +
@@ -154,7 +164,8 @@ export const SHARED_CATALOG = {
     content: <HarnessConceptSlide />,
   },
   "agent-what": {
-    section: "agent", steps: 3,
+    section: "agent",
+    steps: 3,
     notes:
       "先接上一页的公式：AI 产品 = 模型 + Harness 工程。Agent 不是新物种，它也是 AI 产品，只是 Harness 工程做得更完整。\n" +
       "Agent 的 Harness 里最关键的是两块：上下文工程 + ReAct 循环。\n" +
@@ -164,7 +175,8 @@ export const SHARED_CATALOG = {
     content: <AgentIntro />,
   },
   "agent-how": {
-    section: "agent", steps: 2,
+    section: "agent",
+    steps: 2,
     notes:
       "这一页是上下文工程的具体样子：把系统提示词和工具说明书拆开看。左边是系统提示词的 6 条工作说明——身份、任务、规则、思考、边界、语气；右边是 5 个工具的说明书。\n" +
       "点一下：右边每个工具都写清了三件事——名字、用途、参数格式。它们会和系统提示词、用户这句话一起，被拼进同一个上下文窗口。\n" +
@@ -172,7 +184,8 @@ export const SHARED_CATALOG = {
     content: <AgentRecipe />,
   },
   "harness-extension": {
-    section: "agent", steps: 1,
+    section: "agent",
+    steps: 1,
     notes:
       "Agent 的 Harness 还在继续长：AGENTS.md、SKILL.md、MCP。\n" +
       "但它们不是三种魔法，本质上都是往上下文里加东西：\n" +
@@ -185,7 +198,8 @@ export const SHARED_CATALOG = {
 
   // ── Act 4 · Choosing products and models ──────────────────
   "product-choice": {
-    section: "choice", steps: 1,
+    section: "choice",
+    steps: 1,
     notes:
       "第五问：我该怎么选 AI 产品？\n" +
       "所有产品拆开都是「模型能力 + Harness 工程」，底层模型决定了智力上限。\n" +
@@ -250,7 +264,8 @@ export const SHARED_CATALOG = {
     content: <PromptToolkit />,
   },
   "output-format": {
-    section: "prompt", steps: 2,
+    section: "prompt",
+    steps: 2,
     notes:
       "很多人觉得 AI 对话太朴素了——那是因为你只让它吐纯文本。\n" +
       "按场景升级格式：随手聊用 Plain Text，知识沉淀用 Markdown，需要展示和汇报时直接让它吐一个单文件 HTML，表现力直接拉满。",
@@ -259,7 +274,8 @@ export const SHARED_CATALOG = {
 
   // ── Closing · Responding to AI and open floor ─────────────
   "cope-with-ai": {
-    section: "close", steps: 3,
+    section: "close",
+    steps: 3,
     notes:
       "最后一问：面对 AI，我该怎么办？\n" +
       "答案是成为综合交叉的「复合型人才」。单一技能的门槛被 AI 拉平了，但定义问题、跨界串联、审美与对结果负责，依然是人的核心护城河。",

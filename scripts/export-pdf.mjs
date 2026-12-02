@@ -59,8 +59,7 @@ async function enrichPdf(filePath, meta) {
   const bytes = readFileSync(filePath);
   const pdfDoc = await PDFDocument.load(bytes);
 
-  const presetLabel =
-    meta.preset === "paper" ? "纸质省墨版" : meta.preset === "handout" ? "演讲讲义版" : "电子传阅版";
+  const presetLabel = meta.preset === "paper" ? "纸质省墨版" : meta.preset === "handout" ? "演讲讲义版" : "电子传阅版";
   pdfDoc.setTitle(`${meta.title}（${presetLabel}）`, { showInWindowTitleBar: true });
   pdfDoc.setSubject("一场 45 分钟的 AI 入门讲座");
   pdfDoc.setCreator("ai-101-deck");

@@ -1,4 +1,4 @@
-import { handleAgentRequest, readAgentEnv } from "../server/agent-handler.ts";
+import { handleAgentRequest, readAgentEnv } from "../server/agent-handler";
 
 /*
  * Vercel entry point (edge runtime).

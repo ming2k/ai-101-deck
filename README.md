@@ -22,9 +22,11 @@ npm run pdf                        # 16:9 digital PDF (with section bookmarks)
 npm run pdf:paper                  # A4 landscape, ink-saving, high contrast
 npm run pdf:handout                # A4 portrait: slide on top, notes and ruled lines below
 npm run pdf:all                    # build once, export all three
+npm run qr                         # re-bake the two sign-off QR codes from site.config.mjs
+npm run og                         # re-bake the social preview card from the real title slide
 ```
 
-Node.js 22.12+ is required (Vite 8). No global CLIs required; `npm run pdf` additionally needs a locally installed Chrome/Chromium.
+Node.js 22.12+ is required (Vite 8). No global CLIs required; `npm run pdf` additionally needs a locally installed Chrome/Chromium (`npm run og` uses the same browser).
 
 The dev server serves the deck at its real address, `http://localhost:5173/ai-101-deck/`, because the mount path comes from `site.config.mjs` — a link that works locally is a link that works in production.
 
@@ -119,6 +121,12 @@ The codes are **baked at build time**, not fetched from a QR service: `npm run q
 
 `tests/site-config.test.ts` asserts that the baked codes still match `site.config.mjs`, so that drift fails in CI instead of in print.
 
+## The social preview card
+
+The one thing about the deck that is seen on someone else's timeline: `public/images/og-card.png`, baked by `npm run og`. It is not a hand-drawn illustration — `scripts/generate-og.mjs` screenshots the **real title slide** at 1200×630 (the 1.91:1 box every scraper crops to) with motion reduced, then adds the published address from `site.config.mjs` in the slide's empty corner. So the card cannot say something the deck stopped saying, it renders in the deck's own typefaces, and a moved deck cannot keep advertising the old URL. `index.html` carries `og:image` / `twitter:image` as `%DECK_OG_IMAGE%` placeholders filled at build time from the same config; `tests/og-card.test.ts` reads the PNG header and fails if the artifact is missing or not 1200×630, and fails on any `%DECK_*%` placeholder that no value is mapped to.
+
+To regenerate after a title change: `npm run og`, then commit the PNG.
+
 ## Environment variables
 
 Copy `.env.example` to `.env.local` (git-ignored). Everything except the build-time flag is server-side only.
@@ -130,9 +138,9 @@ Copy `.env.example` to `.env.local` (git-ignored). Everything except the build-t
 | `OPENCODE_MODEL` | No | `deepseek-v4.1-flash` | Model name forwarded upstream; callers cannot override it |
 | `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per client per minute — fairness; `0` disables it; the dev server always runs unlimited |
 | `AGENT_GLOBAL_LIMIT_PER_MIN` | No | `60` | Whole-demo per minute — this is the one that bounds the bill; `0` disables it |
+| `VITE_BASE` | No | `BASE_PATH` from `site.config.mjs` (`/ai-101-deck/`) | Mount the same build somewhere else |
 
 Both ceilings are advertised on every response (`X-RateLimit-Limit` / `-Remaining` / `-Reset`), and a `429` carries a computed `Retry-After` rather than a fixed 60.
-| `VITE_BASE` | No | `BASE_PATH` from `site.config.mjs` (`/ai-101-deck/`) | Mount the same build somewhere else |
 
 `.env.local` is read once at startup: restart `npm run dev` / `npm run preview` after editing it.
 
@@ -173,7 +181,7 @@ The docs cover the framework only; the talk content itself lives in `src/slides/
 ## Source tree
 
 ```text
-site.config.mjs   the published origin + sub-path: base, canonical URL, QR codes
+site.config.mjs   the published origin + sub-path: base, canonical URL, QR codes, social card
 index.html,       the three scenario entries (MPA inputs, see vite.config.ts)
 present.html,
 print.html
@@ -193,10 +201,13 @@ src/
 server/           platform-agnostic /api/agent handler (the only implementation)
 api/, functions/  Vercel and Cloudflare Pages entry points
 scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
-                  generate-qr.mjs (URL → static QR path), smoke.mjs (browser smoke test),
+                  generate-qr.mjs (URL → static QR path),
+                  generate-og.mjs (title slide → 1200×630 social card), smoke.mjs (browser smoke test),
                   find-chrome.mjs (browser locator), setup-hooks.mjs (install the git hook)
-tests/            vitest: proxy contract, rate limiting, env forwarding, real dev server,
-                  slide/harness logic, BYOK, deploy config, QR/deploy consistency
+public/           images/, logos/, music/ — ship as-is; `images/og-card.png` is the social card
+tests/            vitest: proxy contract, rate limiting, client identity, platform entries,
+                  env forwarding, real dev server, slide/harness logic, BYOK, deploy config,
+                  QR/OG consistency
 biome.jsonc       lint + format in one tool; every deviation from `recommended` is annotated
 .editorconfig     shared editor convention (Biome reads it too)
 .githooks/        pre-commit: `biome check --staged` (installed by `npm install`)

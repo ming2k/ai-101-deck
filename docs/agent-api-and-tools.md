@@ -85,9 +85,15 @@ Every environment enforces the same numbers (constants at the top of `server/age
 | Rate limit, per client | `AGENT_RATE_LIMIT_PER_MIN` (default 20) | `429` + `Retry-After` (computed) |
 | Rate limit, whole demo | `AGENT_GLOBAL_LIMIT_PER_MIN` (default 60) | `429` + `Retry-After` (computed) |
 
-Client identity, in order: `cf-connecting-ip`, `x-real-ip`, `x-forwarded-for` (first hop), else a single shared `"unknown"` bucket — it fails closed rather than open (tighter, never looser).
+### Client identity
 
-This ordering assumes the platform overwrites client-supplied values, which Vercel, Cloudflare and every mainstream proxy do — they set these headers from the accepted connection. On a host that forwards the client's own copy, the limiter would be spoofable; put a platform-level rate limit in front instead.
+The limiter honours, in order: `cf-connecting-ip`, `true-client-ip`, `x-real-ip`, `x-vercel-forwarded-for`, `x-forwarded-for` (leftmost hop only). A single-value header outranks a forwarded chain on purpose: the leftmost entry of `x-forwarded-for` is the client only when every hop in front rewrote it, whereas the platform's own header is written from the accepted connection.
+
+The value is normalised, not trusted blindly: a port (`203.0.113.7:51322`), the brackets around an IPv6 literal (`[2001:db8::1]:443`), a zone index (`fe80::1%eth0`) and letter case are all folded into one stable key, so the same client cannot mint a fresh budget by arriving in a different form. Anything that is not an address — junk, or a value too long to be one — is skipped, and when no header yields an address every caller shares a single `"unknown"` bucket. Both fallbacks fail closed: tighter, never looser.
+
+This ordering assumes the platform overwrites client-supplied values, which Vercel, Cloudflare and every mainstream proxy do. On a host that forwards the client's own copy the per-client ceiling is spoofable — put a platform-level rate limit in front instead (see [What is still per instance](#what-is-still-per-instance)).
+
+**Verify it once after the first deploy**, because a parent-site rewrite can hide the header: open the deck from two different networks and compare `X-RateLimit-Remaining` on `POST /api/agent`. Two clients behind the same NAT may legitimately share a bucket; every visitor in the world sharing one is the symptom of a missing header, and the quota would then shrink to a single 20-request pool (the global ceiling still bounds the bill, but the fairness guard is gone).
 
 ### Response headers
 
@@ -143,7 +149,7 @@ Put that in front for a public deployment; the in-process ceilings then act as t
 
 ### What the tests pin
 
-`tests/rate-limiter.test.ts` drives the limiter with an injected clock, so no test sleeps: exact limit boundaries, sliding (not fixed-bucket) expiry, per-client isolation, the global ceiling, `Retry-After` derived from the window, custom window lengths, LRU eviction semantics, and a regression guard that admission cost stays linear under an address spray. `tests/agent-handler.test.ts` covers the HTTP surface: quota headers on success and on `429`, the countdown, and that a `400` after admission still advertises the quota.
+`tests/rate-limiter.test.ts` drives the limiter with an injected clock, so no test sleeps: exact limit boundaries, sliding (not fixed-bucket) expiry, per-client isolation, the global ceiling, `Retry-After` derived from the window, custom window lengths, LRU eviction semantics, and a regression guard that admission cost stays linear under an address spray. `tests/agent-handler.test.ts` covers the HTTP surface: quota headers on success and on `429`, the countdown, that a `400` after admission still advertises the quota, and client identity — header precedence, chain order, port/bracket normalisation, and the shared `"unknown"` bucket. `tests/platform-entries.test.ts` invokes the Vercel and Cloudflare adapters the way their platforms invoke them, so a broken import specifier, a runtime change, or an environment key that stops being forwarded fails in CI instead of on deploy.
 
 What a caller may influence: `messages`, `tools`, and a `session` label. The label is forwarded as `x-opencode-session` only when it matches `[A-Za-z0-9._:-]{1,64}`; anything else becomes `"ai-101-deck-demo"`, so a header cannot be forged.
 
@@ -151,6 +157,7 @@ What a caller may never influence: the model, the token budget, the upstream URL
 
 Error bodies are always `{ "error": { "message": "…" } }`. Provider errors pass through verbatim (the UI shows them, e.g. an invalid key), but two cases are normalised so internals stay private:
 
+- No server key (`OPENCODE_API_KEY` missing) → `503` telling the visitor to use the offline demo or their own key. The variable name goes to the server log, not to the browser: it is an operator's business, and a public page should not advertise its own configuration.
 - Upstream unreachable or timed out → `502` / `504` with a generic message; the address and the cause go to the server log, not the response. The timeout covers the body read too, so a provider that sends headers and then stalls is a `504`, not a hung request.
 - Upstream answered with something that is not JSON (a gateway HTML page) → `502` naming only the upstream status.
 - Upstream body over 1 MB, or cut off mid-stream → `502`; the partial bytes are discarded rather than buffered.
@@ -191,6 +198,8 @@ The five tools are declared in `TOOLS` (`src/agent/config.ts`) and converted to 
 | `set_curtain` | `open: boolean` (required) | Opens or closes the curtains |
 | `set_speaker` | `on: boolean` (required) | Turns the speaker on or off; turning it off also stops playback |
 | `play_music` | none (`properties: {}`) | Plays `public/music/nobody-knows.mp3` and switches the speaker on if needed |
+
+The audio element is created on the first gesture that asks for sound, not on mount: the track is 4.3 MB, and nothing about reading or clicking around the slide justifies downloading it. `preload` stays `none` until playback is requested, and the print / overview-grid surfaces never build an element at all.
 | `pause_music` | none (`properties: {}`) | Pauses playback but leaves the speaker on |
 
 Each declaration also carries UI metadata (`icon`, `summary`, `signature`, and a `description` that is what the model actually receives). Tool results are written back as sentences, which is what the trace shows under `OBSERVE`.

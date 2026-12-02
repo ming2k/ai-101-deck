@@ -22,9 +22,11 @@ npm run pdf                        # 电子传阅版 PDF（16:9，含章节书�
 npm run pdf:paper                  # 纸质省墨版 PDF（A4 横向、纯白底、高对比度）
 npm run pdf:handout                # 演讲讲义版 PDF（A4 纵向：幻灯片 + 讲稿备注 + 笔记线）
 npm run pdf:all                    # 一次构建并导出全部 3 个版本
+npm run qr                         # 按 site.config.mjs 重新烘焙两个结尾页二维码
+npm run og                         # 用真实标题页重新烘焙社交预览卡
 ```
 
-需要 Node.js 22.12+（Vite 8），无需全局 CLI；只有 `npm run pdf` 额外需要本机已安装 Chrome / Chromium。
+需要 Node.js 22.12+（Vite 8），无需全局 CLI；只有 `npm run pdf` 额外需要本机已安装 Chrome / Chromium（`npm run og` 用同一个浏览器）。
 
 dev server 直接在**真实地址**上提供服务：`http://localhost:5173/ai-101-deck/`。挂载路径来自 `site.config.mjs`，因此本地能点通的链接，线上一定也点得通。
 
@@ -119,6 +121,12 @@ slide id 是唯一的寻址方式：各场景页数不同，所以不提供数�
 
 `tests/site-config.test.ts` 会断言烘焙好的二维码与 `site.config.mjs` 仍然一致：这类漂移在 CI 里失败，而不是在纸上失败。
 
+## 社交预览卡
+
+整套 deck 唯一出现在别人时间线上的样子：`public/images/og-card.png`，由 `npm run og` 烘焙。它不是手绘插图——`scripts/generate-og.mjs` 用**真实的标题页**在 1200×630（各种 scraper 都会裁成的 1.91:1）下截图，截图时开启 reduced-motion，再把发布地址按 `site.config.mjs` 写到页面空着的那个角落。所以这张卡不会说出 deck 已经不再说的话、用的是 deck 自己的字体，站点搬走也不会继续在别人的时间线上贴旧地址。`index.html` 里的 `og:image` / `twitter:image` 是构建期由同一份配置填充的 `%DECK_OG_IMAGE%` 占位符；`tests/og-card.test.ts` 直接读 PNG 头，文件缺失或尺寸不对就失败，任何一个没有对应值的 `%DECK_*%` 占位符也会失败。
+
+改完标题后重新生成：`npm run og`，然后把 PNG 一起提交。
+
 ## 环境变量
 
 将 `.env.example` 复制为 `.env.local`（已加入 `.gitignore`）。除构建期开关外，其余变量仅服务端可见。
@@ -130,9 +138,9 @@ slide id 是唯一的寻址方式：各场景页数不同，所以不提供数�
 | `OPENCODE_MODEL` | 否 | `deepseek-v4.1-flash` | 转发给上游的模型名 |
 | `AGENT_RATE_LIMIT_PER_MIN` | 否 | `20` | 每客户端每分钟请求数，管公平；`0` 表示关闭；dev server 始终不限流 |
 | `AGENT_GLOBAL_LIMIT_PER_MIN` | 否 | `60` | 整场演示每分钟请求数，管账单；`0` 表示关闭 |
+| `VITE_BASE` | 否 | `site.config.mjs` 的 `BASE_PATH`（`/ai-101-deck/`） | 把同一份构建挂到别处时使用 |
 
 两道上限都会通过响应头公开（`X-RateLimit-Limit` / `-Remaining` / `-Reset`），`429` 带的是按窗口算出的 `Retry-After`，不是固定 60。
-| `VITE_BASE` | 否 | `site.config.mjs` 的 `BASE_PATH`（`/ai-101-deck/`） | 把同一份构建挂到别处时使用 |
 
 `.env.local` 只在服务启动时读取一次：修改后需重启 `npm run dev` / `npm run preview`。
 
@@ -173,7 +181,7 @@ deck 发布在父站的**子路径**下——`https://hihusky.com/ai-101-deck/`�
 ## 目录结构
 
 ```text
-site.config.mjs   发布源站与子路径：构建 base、canonical URL、二维码地址
+site.config.mjs   发布源站与子路径：构建 base、canonical URL、二维码地址、社交卡地址
 index.html,       三个场景入口（MPA inputs，配置见 vite.config.ts）
 present.html,
 print.html
@@ -192,10 +200,12 @@ src/
 server/           与平台无关的 /api/agent 处理器（唯一实现）
 api/, functions/  Vercel 与 Cloudflare Pages 入口
 scripts/          export-pdf.mjs（无头 Chrome + pdf-lib 书签注入）、
-                  generate-qr.mjs（网址 → 静态二维码路径）、smoke.mjs（浏览器冒烟测试）、
+                  generate-qr.mjs（网址 → 静态二维码路径）、
+                  generate-og.mjs（标题页 → 1200×630 社交卡）、smoke.mjs（浏览器冒烟测试）、
                   find-chrome.mjs（浏览器定位）、setup-hooks.mjs（安装 git 钩子）
-tests/            vitest：代理契约、限流、环境变量转发、真实 dev server、
-                  幻灯片/时间线逻辑、BYOK、部署配置、二维码与部署地址一致性
+public/           images/、logos/、music/ —— 原样发布；`images/og-card.png` 是社交预览卡
+tests/            vitest：代理契约、限流、客户端身份、平台入口、环境变量转发、真实 dev server、
+                  幻灯片/时间线逻辑、BYOK、部署配置、二维码与部署地址一致性、社交卡
 biome.jsonc       lint + 格式二合一；每一条偏离 `recommended` 的规则都写明理由
 .editorconfig     统一的编辑器约定（Biome 也读它）
 .githooks/        提交前钩子：`biome check --staged`（`npm install` 时自动装好）

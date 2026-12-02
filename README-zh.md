@@ -127,7 +127,8 @@ slide id 是唯一的寻址方式：各场景页数不同，所以不提供数�
 | `OPENCODE_API_KEY` | 启用现场 Agent 演示时 | — | 不会下发到浏览器 |
 | `OPENCODE_BASE_URL` | 否 | `https://opencode.ai/inference/go/openai/v1` | OpenAI 兼容基地址 |
 | `OPENCODE_MODEL` | 否 | `deepseek-v4.1-flash` | 转发给上游的模型名 |
-| `AGENT_RATE_LIMIT_PER_MIN` | 否 | `20` | 每客户端每分钟请求数；`0` 表示不限流；dev server 始终不限流 |
+| `AGENT_RATE_LIMIT_PER_MIN` | 否 | `20` | 每客户端每分钟请求数，管公平；`0` 表示关闭；dev server 始终不限流 |
+| `AGENT_GLOBAL_LIMIT_PER_MIN` | 否 | `60` | 整场演示每分钟请求数，管账单；`0` 表示关闭 |
 | `VITE_BASE` | 否 | `site.config.mjs` 的 `BASE_PATH`（`/ai-101-deck/`） | 把同一份构建挂到别处时使用 |
 
 `.env.local` 只在服务启动时读取一次：修改后需重启 `npm run dev` / `npm run preview`。
@@ -149,7 +150,8 @@ deck 发布在父站的**子路径**下——`https://hihusky.com/ai-101-deck/`�
 - **Vercel**：`api/agent.ts`（edge runtime）、`installCommand: npm ci`，缓存与安全响应头（含仍允许 BYOK 直连任意 HTTPS 服务商的 CSP）都在 `vercel.json`。产物目录 `dist/`。
 - **Cloudflare Pages**：`functions/api/agent.ts` 复用同一个处理器。
 - **纯静态托管（无代理）**：上传 `dist/`，把 `VITE_BASE=/…/` 设成真实路径即可；Agent 页会走 BYOK 或离线演示，其余功能不受影响。
-- **必需密钥**：在平台面板配置 `OPENCODE_API_KEY`（可选 `OPENCODE_BASE_URL`、`OPENCODE_MODEL`、`AGENT_RATE_LIMIT_PER_MIN`），不要写进仓库。
+- **必需密钥**：在平台面板配置 `OPENCODE_API_KEY`（可选 `OPENCODE_BASE_URL`、`OPENCODE_MODEL`、`AGENT_RATE_LIMIT_PER_MIN`、`AGENT_GLOBAL_LIMIT_PER_MIN`），不要写进仓库。
+- **边缘限流**：进程内两道上限只约束单个实例；全局那一层请加 Vercel Firewall / Cloudflare Rate Limiting 规则到 `/api/agent`。取舍与成本算术见 [Agent API §3](docs/agent-api-and-tools.md#3-limits-errors-and-abuse-control)。
 - **CI**：`.github/workflows/verify.yml` 在每次 push 与 PR 上跑两个 job——`verify`（`npm ci && npm run typecheck && npm test`）与 `smoke`（`npm run build && npm run smoke -- --no-build`，用真实浏览器打开构建产物）。Node 版本取自 `.nvmrc`。
 
 接口契约、限额与 5 个家居工具见 [Agent API 与工具](docs/agent-api-and-tools.md)。

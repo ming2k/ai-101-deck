@@ -127,7 +127,8 @@ Copy `.env.example` to `.env.local` (git-ignored). Everything except the build-t
 | `OPENCODE_API_KEY` | For the live agent demo | — | Never sent to the browser |
 | `OPENCODE_BASE_URL` | No | `https://opencode.ai/inference/go/openai/v1` | OpenAI-compatible base URL |
 | `OPENCODE_MODEL` | No | `deepseek-v4.1-flash` | Model name forwarded upstream; callers cannot override it |
-| `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per client per minute; `0` disables limiting; the dev server always runs unlimited |
+| `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per client per minute — fairness; `0` disables it; the dev server always runs unlimited |
+| `AGENT_GLOBAL_LIMIT_PER_MIN` | No | `60` | Whole-demo per minute — this is the one that bounds the bill; `0` disables it |
 | `VITE_BASE` | No | `BASE_PATH` from `site.config.mjs` (`/ai-101-deck/`) | Mount the same build somewhere else |
 
 `.env.local` is read once at startup: restart `npm run dev` / `npm run preview` after editing it.
@@ -149,7 +150,8 @@ The deck is published at a **sub-path** of a parent site — `https://hihusky.co
 - **Vercel**: `api/agent.ts` (edge runtime), `installCommand: npm ci`, cache and security headers in `vercel.json` (including a CSP that still permits BYOK to any HTTPS provider). `dist/` is the deployment output.
 - **Cloudflare Pages**: `functions/api/agent.ts` uses the same handler.
 - **Static hosting without a proxy**: upload `dist/` and set `VITE_BASE=/…/` to the real path. The agent slide then runs on BYOK or the offline demo; nothing else breaks.
-- **Required secret**: set `OPENCODE_API_KEY` (plus the optional `OPENCODE_BASE_URL`, `OPENCODE_MODEL`, `AGENT_RATE_LIMIT_PER_MIN`) in the platform dashboard — never in the repo.
+- **Required secret**: set `OPENCODE_API_KEY` (plus the optional `OPENCODE_BASE_URL`, `OPENCODE_MODEL`, `AGENT_RATE_LIMIT_PER_MIN`, `AGENT_GLOBAL_LIMIT_PER_MIN`) in the platform dashboard — never in the repo.
+- **Edge rate limit**: the in-process ceilings bound one instance; add a Vercel Firewall / Cloudflare Rate Limiting rule on `/api/agent` for the global layer. Rationale and the cost arithmetic: [Agent API §3](docs/agent-api-and-tools.md#3-limits-errors-and-abuse-control).
 - **CI**: `.github/workflows/verify.yml` runs two jobs on every push and pull request — `verify` (`npm ci && npm run typecheck && npm test`) and `smoke` (`npm run build && npm run smoke -- --no-build`, a real browser against the built site). Node comes from `.nvmrc`.
 
 Endpoint contract, limits, and the five home tools: [Agent API and tools](docs/agent-api-and-tools.md).

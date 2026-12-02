@@ -85,7 +85,12 @@ function agentProxy(env: Record<string, string>, base: string): Plugin {
       duplex: "half",
     } as RequestInit);
 
-    const response = await handleAgentRequest(request, { ...env, AGENT_RATE_LIMIT_PER_MIN: "0" }).catch(
+    const response = await handleAgentRequest(request, {
+      ...env,
+      // A rehearsal must never be throttled, and local load is one trusted person.
+      AGENT_RATE_LIMIT_PER_MIN: "0",
+      AGENT_GLOBAL_LIMIT_PER_MIN: "0",
+    }).catch(
       // A bug in the handler must surface as clean JSON, never as a hung request.
       (err: unknown) => {
         console.error("[agent-proxy] handler threw:", err);

@@ -15,11 +15,45 @@ export type AgentEnv = {
   OPENCODE_BASE_URL?: string;
   OPENCODE_MODEL?: string;
   AGENT_RATE_LIMIT_PER_MIN?: string;
+  AGENT_GLOBAL_LIMIT_PER_MIN?: string;
 };
+
+/**
+ * Every environment key the handler reads, in one place.
+ *
+ * The platform adapters used to list these by hand, which meant a new limit was silently
+ * dropped in production while working locally. `readAgentEnv` plus the exhaustiveness check
+ * below makes forgetting one a compile error.
+ */
+export const AGENT_ENV_KEYS = [
+  "OPENCODE_API_KEY",
+  "OPENCODE_BASE_URL",
+  "OPENCODE_MODEL",
+  "AGENT_RATE_LIMIT_PER_MIN",
+  "AGENT_GLOBAL_LIMIT_PER_MIN",
+] as const satisfies readonly (keyof AgentEnv)[];
+
+// Compile-time guarantee: a key added to AgentEnv but not to AGENT_ENV_KEYS fails the build.
+type UnforwardedKey = Exclude<keyof AgentEnv, (typeof AGENT_ENV_KEYS)[number]>;
+const _allKeysForwarded: UnforwardedKey extends never ? true : never = true;
+void _allKeysForwarded;
+
+/** Pick the handler's settings out of an arbitrary environment bag. */
+export function readAgentEnv(source: Record<string, string | undefined>): AgentEnv {
+  const env: AgentEnv = {};
+  for (const key of AGENT_ENV_KEYS) env[key] = source[key];
+  return env;
+}
 
 const DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
 const DEFAULT_MODEL = "deepseek-v4.1-flash";
+/** Per client. Stops one audience member from monopolising the demo. */
 const DEFAULT_RATE_LIMIT_PER_MIN = 20;
+/**
+ * Across every client. This is the one that bounds the bill: per-client limits are bypassed
+ * by anyone with a second IP, so without a global ceiling the worst case is unbounded.
+ */
+const DEFAULT_GLOBAL_LIMIT_PER_MIN = 60;
 
 const MAX_BODY_BYTES = 120_000;
 const MAX_UPSTREAM_BYTES = 1_000_000;
@@ -32,7 +66,69 @@ const MAX_RATE_BUCKETS = 10_000;
 /** Session ids are forwarded as a header: only inert characters, bounded length. */
 const SESSION_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 
-const rateBuckets = new Map<string, number[]>();
+/** Timestamps of admitted requests inside the current minute, ascending. */
+type Window = number[];
+
+export type Admission = { ok: true } | { ok: false; scope: "client" | "global" };
+
+export type RateLimiter = {
+  admit(ip: string, limits: { perClient: number; global: number }, now?: number): Admission;
+};
+
+/**
+ * A sliding one-minute window with two ceilings: per client (fairness) and global (the bill).
+ *
+ * State lives in the closure, so a process holds one instance and a test can hold its own —
+ * the deterministic alternative to a module-level singleton that leaks between test cases.
+ * `0` disables a ceiling.
+ */
+export function createRateLimiter(options: { windowMs?: number; maxBuckets?: number } = {}): RateLimiter {
+  const windowMs = options.windowMs ?? RATE_WINDOW_MS;
+  const maxBuckets = options.maxBuckets ?? MAX_RATE_BUCKETS;
+
+  const clients = new Map<string, Window>();
+  let globalWindow: Window = [];
+
+  return {
+    admit(ip, limits, now = Date.now()) {
+      const cutoff = now - windowMs;
+      const perClient = (clients.get(ip) ?? []).filter((t) => t > cutoff);
+      const global = globalWindow.filter((t) => t > cutoff);
+
+      // Charge the pruned windows even when rejecting, so stale entries do not linger.
+      const store = () => {
+        clients.set(ip, perClient);
+        globalWindow = global;
+      };
+
+      if (limits.perClient > 0 && perClient.length >= limits.perClient) {
+        store();
+        return { ok: false, scope: "client" };
+      }
+      if (limits.global > 0 && global.length >= limits.global) {
+        store();
+        return { ok: false, scope: "global" };
+      }
+
+      // Only an admitted request is charged, so being turned away by the demo-wide ceiling
+      // never costs a client its own budget.
+      perClient.push(now);
+      global.push(now);
+      store();
+
+      if (clients.size > maxBuckets) {
+        for (const [key, hits] of clients) {
+          const live = hits.filter((t) => t > cutoff);
+          if (live.length === 0) clients.delete(key);
+          else clients.set(key, live);
+        }
+      }
+      return { ok: true };
+    },
+  };
+}
+
+const defaultLimiter = createRateLimiter();
 
 function json(status: number, body: unknown, extraHeaders?: Record<string, string>) {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), {
@@ -54,7 +150,8 @@ function fail(status: number, message: string, extraHeaders?: Record<string, str
  *
  * Falls back to a single shared `"unknown"` bucket when the platform reports no address:
  * that fails closed (tighter, not looser) and keeps the demo usable behind a proxy that
- * sends nothing.
+ * sends nothing. The order assumes the platform overwrites client-supplied values, which
+ * Vercel, Cloudflare and mainstream proxies do.
  */
 function clientIp(request: Request): string {
   const direct = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip");
@@ -64,29 +161,14 @@ function clientIp(request: Request): string {
   return "unknown";
 }
 
-function evictExpired(cutoff: number) {
-  for (const [ip, hits] of rateBuckets) {
-    const live = hits.filter((t) => t > cutoff);
-    if (live.length === 0) rateBuckets.delete(ip);
-    else rateBuckets.set(ip, live);
-  }
-}
-
-function allow(ip: string, limitPerMin: number, now = Date.now()): boolean {
-  if (limitPerMin <= 0) return true;
-  const cutoff = now - RATE_WINDOW_MS;
-  const hits = (rateBuckets.get(ip) ?? []).filter((t) => t > cutoff);
-  if (hits.length >= limitPerMin) {
-    rateBuckets.set(ip, hits);
-    return false;
-  }
-  hits.push(now);
-  rateBuckets.set(ip, hits);
-  if (rateBuckets.size > MAX_RATE_BUCKETS) evictExpired(cutoff);
-  return true;
-}
-
 type BodyResult = { ok: true; text: string } | { ok: false; response: Response };
+
+/** `0` disables a ceiling; an unparseable value falls back to the documented default. */
+function readLimit(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw === "") return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
 
 /** Thrown by the capped reader; each caller maps it to its own message. */
 class PayloadTooLarge extends Error {}
@@ -130,7 +212,11 @@ async function readCappedBody(request: Request, cap: number): Promise<BodyResult
   }
 }
 
-export async function handleAgentRequest(request: Request, env: AgentEnv): Promise<Response> {
+export async function handleAgentRequest(
+  request: Request,
+  env: AgentEnv,
+  limiter: RateLimiter = defaultLimiter,
+): Promise<Response> {
   const key = env.OPENCODE_API_KEY;
   const model = env.OPENCODE_MODEL || DEFAULT_MODEL;
 
@@ -147,10 +233,14 @@ export async function handleAgentRequest(request: Request, env: AgentEnv): Promi
     return fail(503, "服务未配置 OPENCODE_API_KEY");
   }
 
-  const rawLimit = Number(env.AGENT_RATE_LIMIT_PER_MIN ?? DEFAULT_RATE_LIMIT_PER_MIN);
-  const limitPerMin = Number.isFinite(rawLimit) ? rawLimit : DEFAULT_RATE_LIMIT_PER_MIN;
-  if (!allow(clientIp(request), limitPerMin)) {
-    return fail(429, "演示请求过于频繁，请稍后再试", { "Retry-After": "60" });
+  const perClient = readLimit(env.AGENT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_LIMIT_PER_MIN);
+  const global = readLimit(env.AGENT_GLOBAL_LIMIT_PER_MIN, DEFAULT_GLOBAL_LIMIT_PER_MIN);
+  const admission = limiter.admit(clientIp(request), { perClient, global });
+  if (!admission.ok) {
+    // Same status, honest reason: one is "you are too fast", the other is "the demo is busy".
+    const message =
+      admission.scope === "client" ? "演示请求过于频繁，请稍后再试" : "演示整体请求量已达上限，请稍后再试";
+    return fail(429, message, { "Retry-After": "60" });
   }
 
   const body = await readCappedBody(request, MAX_BODY_BYTES);

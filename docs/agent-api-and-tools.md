@@ -9,7 +9,7 @@ The agent slide (`agent-live`) talks to one endpoint, `/api/agent`, and **one im
 | `api/agent.ts` | `config = { runtime: "edge" }` | Vercel |
 | `functions/api/agent.ts` | `onRequest` | Cloudflare Pages |
 
-The Vite plugin is a ~30-line `async` adapter that turns a Node request into a `Request` and calls `handleAgentRequest(request, env)`; it does not reimplement any validation. Local behaviour is therefore identical to production, including body caps, status codes, and the upstream payload — the only intentional difference is that the dev server never rate limits (`AGENT_RATE_LIMIT_PER_MIN: "0"`), so a rehearsal cannot be throttled.
+The Vite plugin is a ~30-line `async` adapter that turns a Node request into a `Request` and calls `handleAgentRequest(request, env)`; it does not reimplement any validation. `AGENT_ENV_KEYS` in the handler is the single list of settings, and an exhaustiveness check makes a key the platform adapters fail to forward a build error. Local behaviour is therefore identical to production, including body caps, status codes, and the upstream payload — the only intentional difference is that the dev server never rate limits (`AGENT_RATE_LIMIT_PER_MIN: "0"`), so a rehearsal cannot be throttled.
 
 Browser-side tools and prompts live in `src/agent/config.ts`, and the BYOK client lives in `src/agent/provider.ts`.
 
@@ -20,7 +20,8 @@ Browser-side tools and prompts live in `src/agent/config.ts`, and the BYOK clien
 | `OPENCODE_API_KEY` | Yes (to run the live demo) | — | Upstream bearer token; never sent to the browser |
 | `OPENCODE_BASE_URL` | No | `https://opencode.ai/inference/go/openai/v1` | OpenAI-compatible base URL |
 | `OPENCODE_MODEL` | No | `deepseek-v4.1-flash` | Model name forwarded upstream; a caller cannot override it |
-| `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per-client requests per minute; `0` disables limiting |
+| `AGENT_RATE_LIMIT_PER_MIN` | No | `20` | Per-client requests per minute; `0` disables this ceiling |
+| `AGENT_GLOBAL_LIMIT_PER_MIN` | No | `60` | Whole-demo requests per minute; `0` disables this ceiling |
 | `VITE_BASE` | No | `BASE_PATH` from `site.config.mjs` (`/ai-101-deck/`) | Override the mount path, e.g. a different sub-path |
 
 `vite.config.ts` loads the environment with `loadEnv(mode, ".", "")`, so `.env.local` supplies every variable above to the dev and preview servers. It is read once at startup — restart after editing.
@@ -81,11 +82,41 @@ Every environment enforces the same numbers (constants at the top of `server/age
 | Upstream response body | 1 000 000 bytes, aborted mid-stream | `502` |
 | Upstream timeout (connect **and** body) | 45 s | `504` |
 | Methods | `GET`, `POST` | `405` + `Allow: GET, POST` |
-| Rate limit | `AGENT_RATE_LIMIT_PER_MIN` per client per minute (default 20) | `429` + `Retry-After: 60` |
+| Rate limit, per client | `AGENT_RATE_LIMIT_PER_MIN` (default 20) | `429` + `Retry-After: 60` |
+| Rate limit, whole demo | `AGENT_GLOBAL_LIMIT_PER_MIN` (default 60) | `429` + `Retry-After: 60` |
 
 Client identity, in order: `cf-connecting-ip`, `x-real-ip`, `x-forwarded-for` (first hop), else a single shared `"unknown"` bucket — it fails closed rather than open (tighter, never looser).
 
 This ordering assumes the platform overwrites client-supplied values, which Vercel, Cloudflare and every mainstream proxy do — they set these headers from the accepted connection. On a host that forwards the client's own copy, the limiter would be spoofable; put a platform-level rate limit in front instead. Buckets are a sliding one-minute window in module memory, evicted once the map exceeds 10 000 entries, so an attacker cycling addresses cannot grow memory without bound.
+
+### Why there are two ceilings
+
+They defend against different things:
+
+- **Per client** is fairness. Without it one audience member holding down the button starves everyone in the room.
+- **Whole demo** is the bill. A per-client limit is trivially bypassed by anyone with a second address, so on its own it bounds nothing: 1 000 addresses × 20/min is still 20 000 paid requests a minute. The global ceiling is what makes the worst case computable.
+
+The ceiling also decides the spend envelope, which is why it is worth doing the arithmetic:
+
+```
+requests/min × 60 × max_tokens(2048) = worst-case tokens/hour
+60/min  →  7.4 M tokens/hour per instance
+```
+
+Set `AGENT_GLOBAL_LIMIT_PER_MIN` to something the budget can absorb for a full hour, not to the number a single rehearsal needs.
+
+A request turned away by the global ceiling is **not** charged to that client's own budget — a busy demo must not put a well-behaved visitor in timeout.
+
+### What is still per instance
+
+The counter lives in module memory. On a platform running several instances the effective ceiling is `ceiling × instances`, and a cold start resets the window. That is a deliberate trade-off for a stateless public demo: a shared counter would put a network round-trip (and a new failure mode) in the hot path of a talk.
+
+The genuinely global layer belongs at the edge, and it is configuration rather than code:
+
+- **Vercel** — a Firewall rate-limit rule on `/api/agent` (dashboard → Firewall).
+- **Cloudflare** — a Rate Limiting rule on `/api/agent`.
+
+Put that in front for a public deployment; the in-process ceilings then act as the inner guard that keeps a single misbehaving instance cheap. If a hard, single global cap is ever required without a platform rule, replace `createRateLimiter` with a Redis/Upstash implementation — the handler takes a `RateLimiter` interface, so no call site changes.
 
 What a caller may influence: `messages`, `tools`, and a `session` label. The label is forwarded as `x-opencode-session` only when it matches `[A-Za-z0-9._:-]{1,64}`; anything else becomes `"ai-101-deck-demo"`, so a header cannot be forged.
 
@@ -96,8 +127,6 @@ Error bodies are always `{ "error": { "message": "…" } }`. Provider errors pas
 - Upstream unreachable or timed out → `502` / `504` with a generic message; the address and the cause go to the server log, not the response. The timeout covers the body read too, so a provider that sends headers and then stalls is a `504`, not a hung request.
 - Upstream answered with something that is not JSON (a gateway HTML page) → `502` naming only the upstream status.
 - Upstream body over 1 MB, or cut off mid-stream → `502`; the partial bytes are discarded rather than buffered.
-
-The in-memory limiter is per instance: on a platform that runs several instances, the effective global rate is `limit × instances`. That is the intended trade-off for a stateless public demo; use platform-level rate limiting if a hard global cap is required.
 
 ---
 

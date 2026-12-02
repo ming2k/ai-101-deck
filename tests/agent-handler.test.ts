@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { handleAgentRequest, type AgentEnv } from "../server/agent-handler.ts";
+import { createRateLimiter, handleAgentRequest, type AgentEnv, type RateLimiter } from "../server/agent-handler.ts";
 
 /*
  * Contract tests for the public `/api/agent` proxy.
@@ -53,7 +53,14 @@ afterAll(async () => {
   await closeUpstream();
 });
 
+/**
+ * Each test gets its own limiter. Sharing the module singleton made the suites order-dependent:
+ * requests from one case silently ate another case's minute.
+ */
+let limiter: RateLimiter = createRateLimiter();
+
 beforeEach(() => {
+  limiter = createRateLimiter();
   // A copied-before-`beforeAll` env object would silently fall back to the real provider.
   expect(configured.OPENCODE_BASE_URL).toBe(upstreamUrl);
 });
@@ -66,6 +73,7 @@ const configured: AgentEnv = {
   OPENCODE_BASE_URL: "",
   OPENCODE_MODEL: "deck-model",
   AGENT_RATE_LIMIT_PER_MIN: "1000",
+  AGENT_GLOBAL_LIMIT_PER_MIN: "100000",
 };
 
 /** Unique address per test: the limiter is module state and must never leak across cases. */
@@ -84,7 +92,7 @@ function postBody(body: unknown, ip: string, header = "x-forwarded-for"): Reques
 
 /** POST a payload through the handler as one distinct client. */
 const send = (body: unknown, env: AgentEnv = configured, ip = nextIp()) =>
-  handleAgentRequest(postBody(body, ip), env);
+  handleAgentRequest(postBody(body, ip), env, limiter);
 
 const oneMessage = { messages: [{ role: "user", content: "开灯" }] };
 
@@ -187,11 +195,56 @@ describe("rate limiting", () => {
   it("reads x-real-ip and cf-connecting-ip as well", async () => {
     const strict: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "1" };
     const real = "203.0.113.7";
-    expect((await handleAgentRequest(postBody(oneMessage, real, "x-real-ip"), strict)).status).toBe(200);
-    expect((await handleAgentRequest(postBody(oneMessage, real, "x-real-ip"), strict)).status).toBe(429);
+    expect((await handleAgentRequest(postBody(oneMessage, real, "x-real-ip"), strict, limiter)).status).toBe(200);
+    expect((await handleAgentRequest(postBody(oneMessage, real, "x-real-ip"), strict, limiter)).status).toBe(429);
 
     const cf = "198.51.100.9";
-    expect((await handleAgentRequest(postBody(oneMessage, cf, "cf-connecting-ip"), strict)).status).toBe(200);
+    expect((await handleAgentRequest(postBody(oneMessage, cf, "cf-connecting-ip"), strict, limiter)).status).toBe(200);
+  });
+
+  describe("global ceiling", () => {
+    // The per-client limit is the fairness guard; this one is the bill. Anyone with a second
+    // IP walks past the first, so the global ceiling is what actually bounds spend.
+    const globalOnly = (limit: number): AgentEnv => ({
+      ...configured,
+      AGENT_RATE_LIMIT_PER_MIN: "1000",
+      AGENT_GLOBAL_LIMIT_PER_MIN: String(limit),
+    });
+
+    it("refuses once the whole demo has spent its minute, across distinct clients", async () => {
+      const env = globalOnly(3);
+      const statuses: number[] = [];
+      for (let i = 0; i < 4; i += 1) statuses.push((await send(oneMessage, env, nextIp())).status);
+      expect(statuses).toEqual([200, 200, 200, 429]);
+    });
+
+    it("says the demo is busy, not that this client is too fast", async () => {
+      const env = globalOnly(1);
+      await send(oneMessage, env, nextIp());
+      const res = await send(oneMessage, env, nextIp());
+      expect(res.status).toBe(429);
+      expect(res.headers.get("retry-after")).toBe("60");
+      expect((await res.json()).error.message).toContain("整体");
+    });
+
+    it("does not charge a rejected request to the client's own budget", async () => {
+      // Exhaust the global minute, then confirm the client is still welcome once it reopens.
+      const env: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "2", AGENT_GLOBAL_LIMIT_PER_MIN: "1" };
+      const ip = nextIp();
+      expect((await send(oneMessage, env, ip)).status).toBe(200);
+      expect((await send(oneMessage, env, ip)).status).toBe(429); // global
+      // Its two per-client slots must still be intact: the refusal above was not its fault.
+      expect((await send(oneMessage, { ...env, AGENT_GLOBAL_LIMIT_PER_MIN: "1000" }, ip)).status).toBe(200);
+    });
+
+    it("is disabled by 0 and by an unparseable value falling back to the default", async () => {
+      const off: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "0", AGENT_GLOBAL_LIMIT_PER_MIN: "0" };
+      for (let i = 0; i < 40; i += 1) {
+        expect((await send(oneMessage, off, nextIp())).status).toBe(200);
+      }
+      const nonsense: AgentEnv = { ...configured, AGENT_RATE_LIMIT_PER_MIN: "0", AGENT_GLOBAL_LIMIT_PER_MIN: "abc" };
+      expect((await send(oneMessage, nonsense, nextIp())).status).toBe(200);
+    });
   });
 });
 

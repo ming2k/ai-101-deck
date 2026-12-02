@@ -7,9 +7,19 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * guards against was real: `/ai-101-deck/api/agent` used to fall through to the HTML fallback,
  * and `/ai-101-deck` — the URL printed on the closing slide — used to 404.
  *
- * A real Vite server on a real socket, no mocks. Only GET probes are sent, so nothing reaches
- * a model provider.
+ * A real Vite server on a real socket, no mocks. The environment is pinned rather than inherited:
+ * `loadEnv(…, "")` merges the developer's `.env.local` and lets `process.env` win, so without
+ * pinning this suite asserted one thing on a laptop (a key exists, so body validation runs) and
+ * another in CI (no key, so every POST answered 503 first). That divergence hid until the first
+ * CI run. The pinned base URL is a closed local port, so a case that ever slipped past body
+ * validation would fail instantly instead of reaching a provider.
  */
+
+const PINNED_ENV = {
+  OPENCODE_API_KEY: "sk-dev-server-test-not-a-real-key",
+  OPENCODE_BASE_URL: "http://127.0.0.1:1/v1",
+  OPENCODE_MODEL: "deck-test-model",
+} as const;
 
 let server: ViteDevServer;
 let origin: string;
@@ -18,6 +28,7 @@ let base: string;
 const at = (path: string) => `${origin}${path}`;
 
 beforeAll(async () => {
+  for (const [key, value] of Object.entries(PINNED_ENV)) process.env[key] = value;
   server = await createServer({
     configFile: "vite.config.ts",
     logLevel: "silent",
@@ -33,6 +44,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await server?.close();
+  for (const key of Object.keys(PINNED_ENV)) delete process.env[key];
 });
 
 describe("deployment base", () => {

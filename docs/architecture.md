@@ -120,7 +120,9 @@ scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
                   smoke.mjs (browser smoke test), find-chrome.mjs (shared locator)
 tests/            vitest: agent-proxy contract, rate limiting, env forwarding, real
                   dev-server behaviour, slide/harness logic, deployment-config/QR consistency
-biome.json        lint + format in one tool (type-aware promise rules; CSS/MD excluded)
+biome.jsonc       lint + format in one tool (type-aware promise rules; CSS linted, not formatted)
+.editorconfig     editor convention shared with Biome
+.githooks/        pre-commit: biome check --staged
 site.config.mjs   published origin + sub-path (build base, canonical URL, QR addresses)
 tsconfig.json     the app program (`src`, DOM + vite/client types)
 tsconfig.node.json  everything that runs in Node (`tests`, `server`, `api`, `functions`, configs)

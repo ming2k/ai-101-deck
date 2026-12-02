@@ -438,7 +438,7 @@ export function AgentDemo() {
 
       <div className="agent-body">
         <div className="agent-scene-col">
-          <HomeScene home={home} />
+          <HomeScene home={home} animate={!isStatic} />
         </div>
 
         <div className="agent-panel" onPointerDown={stop} onPointerUp={stop}>

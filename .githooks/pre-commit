@@ -1,0 +1,16 @@
+#!/bin/sh
+# Pre-commit gate: lint and format only what is being committed.
+#
+# CI already enforces this on the whole tree; the hook exists so a red build is caught in the
+# author's editor rather than in a pull request. It is deliberately staged-only — full-tree
+# checks belong in CI, not in a commit that touches one file.
+#
+# Bypass with `git commit --no-verify` when a change genuinely must land unformatted.
+set -e
+
+# Nothing to check (a merge, a revert, a docs-only commit).
+if ! git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.(js|jsx|ts|tsx|mjs|cjs|json|jsonc|css|html)$'; then
+  exit 0
+fi
+
+exec npx biome check --staged --error-on-warnings --no-errors-on-unmatched

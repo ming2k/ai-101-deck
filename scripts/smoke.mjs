@@ -21,6 +21,17 @@ import { preview } from "vite";
 import { findChrome } from "./find-chrome.mjs";
 
 const skipBuild = process.argv.includes("--no-build");
+/**
+ * Rendered text of the page.
+ *
+ * `innerText`, not `textContent`: these assertions are about what a visitor actually sees, so
+ * `aria-hidden` decorations and not-yet-revealed steps must not count. That makes the
+ * `useDomNodeTextContent` advice inapplicable — kept in one place with one reason instead of
+ * repeated at every call site.
+ */
+// biome-ignore lint/performance/useDomNodeTextContent: assertions are about rendered text, not the DOM source
+const renderedText = (page) => page.evaluate(() => document.body.innerText);
+
 const results = [];
 let failures = 0;
 
@@ -78,10 +89,10 @@ try {
     await page.waitForTimeout(600);
     const snapshot = await page.evaluate(() => {
       const named = (el) =>
-        // biome-ignore lint/performance/useDomNodeTextContent: accessible name = what is rendered
+        // biome-ignore lint/performance/useDomNodeTextContent: an accessible name is rendered text
         (el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || "").trim();
       return {
-        // biome-ignore lint/performance/useDomNodeTextContent: rendered text only; textContent would include aria-hidden content
+        // biome-ignore lint/performance/useDomNodeTextContent: rendered text, not the DOM source
         text: document.body.innerText.replace(/\s+/g, " ").trim(),
         fonts: document.fonts.status,
         pages: document.querySelectorAll(".print-page").length,
@@ -116,10 +127,7 @@ try {
   const landed = new URL(bare.url());
   check(
     "bare base URL resolves",
-    response.status() === 200 &&
-      landed.pathname === base &&
-      // biome-ignore lint/performance/useDomNodeTextContent: rendered text only
-      (await bare.evaluate(() => document.body.innerText.length)) > 0,
+    response.status() === 200 && landed.pathname === base && (await renderedText(bare)).length > 0,
     `${landed.pathname} ${response.status()}`,
   );
   await bare.close();
@@ -134,11 +142,7 @@ try {
   const page = await context.newPage();
   await page.goto(`${root}#/pretrain/2`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
-  check(
-    "deep link lands on the slide and step",
-    // biome-ignore lint/performance/useDomNodeTextContent: rendered text only
-    (await page.evaluate(() => document.body.innerText)).includes("第 2 步"),
-  );
+  check("deep link lands on the slide and step", (await renderedText(page)).includes("第 2 步"));
   await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(200);
   const moved = (await page.evaluate(() => location.hash)).length > 2;
@@ -163,11 +167,48 @@ try {
     (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark",
   );
 
+  // Agent live demo: scene must be visible (no opaque overlay) and keep unique SVG defs IDs in overview.
+  await page.goto(`${root}#/agent-live`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const homeCheck = await page.evaluate(() => {
+    const svg = document.querySelector(".home-svg");
+    if (!svg) return { ok: false, detail: "missing .home-svg" };
+    const rect = svg.getBoundingClientRect();
+    const darkWash = svg.querySelector(".dark-wash");
+    const darkOpacity = darkWash ? Number.parseFloat(getComputedStyle(darkWash).opacity) : Number.NaN;
+    const opaqueSolidOverlays = [...svg.querySelectorAll('rect[width="900"][height="680"]')].filter((el) => {
+      const style = getComputedStyle(el);
+      const fill = el.getAttribute("fill") ?? "";
+      return !fill.startsWith("url(") && Number.parseFloat(style.opacity) >= 0.9;
+    }).length;
+    const ok = rect.width > 100 && rect.height > 100 && darkOpacity < 0.5 && opaqueSolidOverlays === 0;
+    return {
+      ok,
+      detail: `${Math.round(rect.width)}x${Math.round(rect.height)} dark=${darkOpacity} solid=${opaqueSolidOverlays}`,
+    };
+  });
+  check("agent-live renders visible home scene", homeCheck.ok, homeCheck.detail);
+
+  await page.keyboard.press("g");
+  await page.waitForTimeout(300);
+  const dupSvgIds = await page.evaluate(() => {
+    const seen = new Set();
+    let dups = 0;
+    for (const el of document.querySelectorAll("svg [id]")) {
+      if (seen.has(el.id)) dups += 1;
+      else seen.add(el.id);
+    }
+    return dups;
+  });
+  check("agent-live keeps unique svg defs ids in overview", dupSvgIds === 0, String(dupSvgIds));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 3000 });
+
   // The closing page is printed, mailed and photographed: its text must match its QR payload.
   await page.goto(`${root}#/sign-off`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const signOff = await page.evaluate(() => ({
-    // biome-ignore lint/performance/useDomNodeTextContent: rendered text only
+    // biome-ignore lint/performance/useDomNodeTextContent: rendered text, not the DOM source
     text: document.body.innerText.replace(/\s+/g, " "),
     labels: [...document.querySelectorAll("svg[role='img']")].map((svg) => svg.getAttribute("aria-label") ?? ""),
   }));

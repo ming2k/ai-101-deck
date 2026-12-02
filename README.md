@@ -12,7 +12,7 @@ npm run dev                        # one dev server, all three entries (HMR, /ap
 npm run dev:web                    # …opening the reading entry
 npm run dev:present                # …opening the talk entry
 npm run dev:print                  # …opening the print view
-npm run lint                       # Biome: lint + format check (one tool, no separate Prettier)
+npm run lint                       # Biome: lint + format check, warnings are errors
 npm test                           # proxy contract, dev server, slide + provider logic, deploy config
 npm run smoke                      # build + drive a real browser over the three entries
 npm run verify                     # lint + typecheck + tests + smoke — the same gates CI runs
@@ -191,9 +191,13 @@ src/
 server/           platform-agnostic /api/agent handler (the only implementation)
 api/, functions/  Vercel and Cloudflare Pages entry points
 scripts/          export-pdf.mjs (headless Chrome + pdf-lib bookmarks),
-                  generate-qr.mjs (URL → static QR path), smoke.mjs (browser smoke test)
-tests/            agent-proxy contract tests, deployment-config assertions (vitest)
-biome.json        lint + format in one tool (`npm run lint`, `npm run lint:fix`)
+                  generate-qr.mjs (URL → static QR path), smoke.mjs (browser smoke test),
+                  find-chrome.mjs (browser locator), setup-hooks.mjs (install the git hook)
+tests/            vitest: proxy contract, rate limiting, env forwarding, real dev server,
+                  slide/harness logic, BYOK, deploy config, QR/deploy consistency
+biome.jsonc       lint + format in one tool; every deviation from `recommended` is annotated
+.editorconfig     shared editor convention (Biome reads it too)
+.githooks/        pre-commit: `biome check --staged` (installed by `npm install`)
 .github/          CI: verify (lint/typecheck/test) + smoke (real browser) on every push and PR
 ```
 

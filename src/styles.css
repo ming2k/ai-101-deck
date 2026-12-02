@@ -120,6 +120,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .deck.cursor-hidden { cursor: none; }
 .stage-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; }
+/* The second declaration is the point: 100dvh where supported, 100vh as the fallback. */
+/* biome-ignore lint/suspicious/noDuplicateProperties: deliberate dvh-with-fallback */
 .deck .stage-viewport { height: 100vh; height: 100dvh; }
 .stage {
   position: absolute;
@@ -1289,8 +1291,8 @@ h2 { font-size: var(--type-title); line-height: var(--lh-tight); margin-bottom: 
 .is-lit .light-wash { opacity: 1; }
 .dark-wash { opacity: 0.16; transition: opacity 0.9s; }
 .is-lit .dark-wash { opacity: 0; }
-.lamp-bulb { transition: fill 0.5s, filter 0.5s; }
-.is-lit .lamp-bulb { fill: #ffe3a0; filter: url(#softGlow); }
+.lamp-bulb { transition: fill 0.5s; }
+.is-lit .lamp-bulb { fill: #ffe3a0; }
 .lamp-glow-circle { opacity: 0; transition: opacity 0.9s; }
 .is-lit .lamp-glow-circle { opacity: 0.9; }
 .speaker-led { transition: fill 0.3s; }
@@ -1585,9 +1587,18 @@ h2 { font-size: var(--type-title); line-height: var(--lh-tight); margin-bottom: 
 }
 .agent-input button:disabled { opacity: 0.45; cursor: default; }
 
+.home.is-static .curtain { transition: none; }
+.home.is-static .home-eq i,
+.home.is-static .home-notes span,
+.home.is-static .speaker-eq rect { animation: none; }
+.home.is-static .home-notes span:nth-child(2) { transform: translateY(-28px) rotate(6deg); }
+.home.is-static .home-notes span:nth-child(3) { transform: translateY(-54px) rotate(-6deg); }
+
 @media (prefers-reduced-motion: reduce) {
   .curtain { transition: none; }
   .home-eq i, .home-notes span, .speaker-eq rect { animation: none; }
+  .home-notes span:nth-child(2) { transform: translateY(-28px) rotate(6deg); }
+  .home-notes span:nth-child(3) { transform: translateY(-54px) rotate(-6deg); }
 }
 
 /* ── Prompts: named principles toolkit ────────────────────── */

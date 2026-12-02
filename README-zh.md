@@ -12,7 +12,7 @@ npm run dev                        # 一个 dev server，三个入口都能开�
 npm run dev:web                    # …启动后直接打开阅读版
 npm run dev:present                # …启动后直接打开演讲版
 npm run dev:print                  # …启动后直接打开打印视图
-npm run lint                       # Biome：lint + 格式检查（不额外引入 Prettier）
+npm run lint                       # Biome：lint + 格式检查，警告即失败
 npm test                           # 代理契约、dev server、幻灯片与 Provider 逻辑、部署配置
 npm run smoke                      # 构建后用真实浏览器跑三个入口
 npm run verify                     # lint + 类型检查 + 测试 + 冒烟，与 CI 完全一致
@@ -190,9 +190,13 @@ src/
 server/           与平台无关的 /api/agent 处理器（唯一实现）
 api/, functions/  Vercel 与 Cloudflare Pages 入口
 scripts/          export-pdf.mjs（无头 Chrome + pdf-lib 书签注入）、
-                  generate-qr.mjs（网址 → 静态二维码路径）、smoke.mjs（浏览器冒烟测试）
-tests/            Agent 代理契约测试、部署地址一致性断言（vitest）
-biome.json        lint + 格式二合一（`npm run lint`、`npm run lint:fix`）
+                  generate-qr.mjs（网址 → 静态二维码路径）、smoke.mjs（浏览器冒烟测试）、
+                  find-chrome.mjs（浏览器定位）、setup-hooks.mjs（安装 git 钩子）
+tests/            vitest：代理契约、限流、环境变量转发、真实 dev server、
+                  幻灯片/时间线逻辑、BYOK、部署配置、二维码与部署地址一致性
+biome.jsonc       lint + 格式二合一；每一条偏离 `recommended` 的规则都写明理由
+.editorconfig     统一的编辑器约定（Biome 也读它）
+.githooks/        提交前钩子：`biome check --staged`（`npm install` 时自动装好）
 .github/          CI：verify（lint/类型检查/测试）+ smoke（真实浏览器）
 ```
 

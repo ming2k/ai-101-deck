@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import type { HomeState } from "./config";
 import type { ReplayLogEntry } from "./replay";
 import { ToolIcon } from "./ToolIcon";
@@ -74,13 +74,27 @@ export function LogLine({ e, animate }: { e: LogEntry; animate: boolean }) {
 /* ── The cozy home ─────────────────────────────────────────── */
 
 export function HomeScene({ home, animate = true }: { home: HomeState; animate?: boolean }) {
+  const uid = useId();
+  const ids = {
+    wall: `${uid}-wall`,
+    floor: `${uid}-floor`,
+    sky: `${uid}-sky`,
+    curtain: `${uid}-curtain`,
+    warmGlow: `${uid}-warmGlow`,
+    bulbGlow: `${uid}-bulbGlow`,
+    softGlow: `${uid}-softGlow`,
+  };
+
   const cls = [
     "home",
+    animate ? "" : "is-static",
     home.lightOn ? "is-lit" : "is-dark",
     home.curtainOpen ? "curtains-open" : "curtains-closed",
     home.speakerOn ? "speaker-on" : "",
     home.playing ? "is-playing" : "",
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const nowPlayingContent = (
     <>
@@ -101,44 +115,44 @@ export function HomeScene({ home, animate = true }: { home: HomeState; animate?:
     <div className={cls}>
       <svg className="home-svg" viewBox="0 0 900 680" role="img" aria-label="一个有灯、窗帘和音箱的温馨客厅">
         <defs>
-          <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={ids.wall} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#eadbc7" />
             <stop offset="100%" stopColor="#d8c3a8" />
           </linearGradient>
-          <linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={ids.floor} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#b98a60" />
             <stop offset="100%" stopColor="#946843" />
           </linearGradient>
-          <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={ids.sky} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#7a9ec9" />
             <stop offset="48%" stopColor="#f2b47e" />
             <stop offset="100%" stopColor="#f8d9a6" />
           </linearGradient>
-          <linearGradient id="curtainGrad" x1="0" y1="0" x2="1" y2="0">
+          <linearGradient id={ids.curtain} x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor="#c99a6b" />
             <stop offset="28%" stopColor="#e0b98d" />
             <stop offset="52%" stopColor="#c89363" />
             <stop offset="76%" stopColor="#e4c19a" />
             <stop offset="100%" stopColor="#c69060" />
           </linearGradient>
-          <radialGradient id="warmGlow" cx="50%" cy="38%" r="62%">
+          <radialGradient id={ids.warmGlow} cx="50%" cy="38%" r="62%">
             <stop offset="0%" stopColor="#ffc56d" stopOpacity="0.45" />
             <stop offset="55%" stopColor="#ffc56d" stopOpacity="0.12" />
             <stop offset="100%" stopColor="#ffc56d" stopOpacity="0" />
           </radialGradient>
-          <radialGradient id="bulbGlow">
+          <radialGradient id={ids.bulbGlow}>
             <stop offset="0%" stopColor="#ffe4a8" stopOpacity="0.9" />
             <stop offset="45%" stopColor="#ffcb70" stopOpacity="0.35" />
             <stop offset="100%" stopColor="#ffcb70" stopOpacity="0" />
           </radialGradient>
-          <filter id="softGlow" x="-200%" y="-200%" width="500%" height="500%">
+          <filter id={ids.softGlow} x="-200%" y="-200%" width="500%" height="500%">
             <feGaussianBlur stdDeviation="12" />
           </filter>
         </defs>
 
         {/* wall + floor */}
-        <rect width="900" height="510" fill="url(#wallGrad)" />
-        <rect y="510" width="900" height="170" fill="url(#floorGrad)" />
+        <rect width="900" height="510" fill={`url(#${ids.wall})`} />
+        <rect y="510" width="900" height="170" fill={`url(#${ids.floor})`} />
         {[538, 574, 610, 646].map((y) => (
           <line key={y} x1="0" y1={y} x2="900" y2={y} stroke="#7d5536" strokeOpacity="0.28" strokeWidth="2" />
         ))}
@@ -146,7 +160,7 @@ export function HomeScene({ home, animate = true }: { home: HomeState; animate?:
         {/* window */}
         <g className="window">
           <rect x="76" y="72" width="348" height="326" rx="5" fill="#6f5136" />
-          <rect x="84" y="80" width="332" height="310" fill="url(#skyGrad)" />
+          <rect x="84" y="80" width="332" height="310" fill={`url(#${ids.sky})`} />
           <circle cx="348" cy="158" r="34" fill="#fff2c9" opacity="0.92" />
           <path d="M84 330 Q180 282 270 326 T416 312 V390 H84 Z" fill="#b98a6f" opacity="0.62" />
           <path d="M84 354 Q196 314 306 352 T416 340 V390 H84 Z" fill="#876a55" opacity="0.64" />
@@ -178,7 +192,7 @@ export function HomeScene({ home, animate = true }: { home: HomeState; animate?:
         <circle cx="54" cy="64" r="8" fill="#5c402a" />
         <circle cx="446" cy="64" r="8" fill="#5c402a" />
         <g className="curtain curtain-left">
-          <rect x="84" y="72" width="166" height="322" fill="url(#curtainGrad)" />
+          <rect x="84" y="72" width="166" height="322" fill={`url(#${ids.curtain})`} />
           {[110, 146, 182, 220].map((x) => (
             <path key={x} d={`M${x} 74 V392`} stroke="#a9764c" strokeOpacity="0.38" strokeWidth="5" />
           ))}
@@ -194,7 +208,7 @@ export function HomeScene({ home, animate = true }: { home: HomeState; animate?:
           />
         </g>
         <g className="curtain curtain-right">
-          <rect x="250" y="72" width="166" height="322" fill="url(#curtainGrad)" />
+          <rect x="250" y="72" width="166" height="322" fill={`url(#${ids.curtain})`} />
           {[276, 312, 348, 384].map((x) => (
             <path key={x} d={`M${x} 74 V392`} stroke="#a9764c" strokeOpacity="0.38" strokeWidth="5" />
           ))}
@@ -268,12 +282,26 @@ export function HomeScene({ home, animate = true }: { home: HomeState; animate?:
           <line x1="600" y1="0" x2="600" y2="198" stroke="#4f3b2b" strokeWidth="4" />
           <path d="M548 198 H652 L674 262 H526 Z" fill="#d9bb90" stroke="#8a6744" strokeWidth="3" />
           <path d="M548 198 H652" stroke="#f1dfbf" strokeWidth="4" opacity="0.7" />
-          <circle className="lamp-glow-circle" cx="600" cy="276" r="90" fill="url(#bulbGlow)" filter="url(#softGlow)" />
-          <circle className="lamp-bulb" cx="600" cy="272" r="17" fill="#8a7a65" />
+          <circle
+            className="lamp-glow-circle"
+            cx="600"
+            cy="276"
+            r="90"
+            fill={`url(#${ids.bulbGlow})`}
+            filter={`url(#${ids.softGlow})`}
+          />
+          <circle
+            className="lamp-bulb"
+            cx="600"
+            cy="272"
+            r="17"
+            fill="#8a7a65"
+            filter={home.lightOn ? `url(#${ids.softGlow})` : undefined}
+          />
         </g>
 
         {/* ambient washes */}
-        <rect className="light-wash" width="900" height="680" fill="url(#warmGlow)" pointerEvents="none" />
+        <rect className="light-wash" width="900" height="680" fill={`url(#${ids.warmGlow})`} pointerEvents="none" />
         <rect className="dark-wash" width="900" height="680" fill="#0b1630" pointerEvents="none" />
       </svg>
 
